@@ -1,0 +1,31 @@
+name: PM5 Companion iOS build and protocol tests
+on:
+  push:
+    paths:
+      - 'PM5-Companion/**'
+      - 'PM5-Updates/upstream.json'
+      - '.github/workflows/ios-ci.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Core tests, simulator UI tests and unsigned iOS builds
+        working-directory: PM5-Companion
+        run: bash scripts/verify-on-mac.sh verification-results/ci
+      - name: Retain verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm5-verification-${{ github.run_id }}
+          path: |
+            PM5-Companion/verification-results/ci/**
+            !PM5-Companion/verification-results/ci/DerivedData-*/**
+          if-no-files-found: error
+          retention-days: 30

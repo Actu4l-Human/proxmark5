@@ -1,0 +1,47 @@
+.DS_Store
+__pycache__/
+*.pyc
+
+# Local planning, credentials and Apple signing material
+.omp/
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.local.xcconfig
+Local.xcconfig
+
+# Build, signing and test output outside the component directories
+xcuserdata/
+*.xcuserstate
+DerivedData/
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.app/
+*.ipa
+*.log
+
+# Device captures, vaults and personal exports
+*.pm5vault
+*.bin
+*.eml
+*.dump
+*.trace
+*.pcap
+*.pcapng
+saved-tags.json
+pm5-dumps.json
+pm5-inventory.json
+pm5-inventory*.csv
+pm5-recovery.json
+pm5-dump*.json
+PM5-redacted-device-report*.txt
+exports/

@@ -1,0 +1,21 @@
+name: PM5 updater and desktop launcher tests
+on:
+  push:
+    paths:
+      - 'PM5-Updates/**'
+      - 'PM5-Client/**'
+      - '.github/workflows/pm5-tools.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test updater
+        run: python3 -m unittest discover -s PM5-Updates/tests -v
+      - name: Test desktop launcher
+        run: python3 -m unittest discover -s PM5-Client/tests -v

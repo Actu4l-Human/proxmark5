@@ -1,0 +1,9 @@
++ git rev-parse HEAD
+PM5 image: /Example/PM5-Updates/sources/pm5/armsrc/obj/fullimage.elf
+SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+FPGA image: /Example/PM5-Updates/sources/pm5/client/resources/fpga_pm5.bin (0x00001234); upgrade if different or unknown (--no-fpga skips it).
++ git rev-parse HEAD
+BWM image: /Example/PM5-Updates/sources/pm5/client/resources/proxmark5_ble_wifi_module.bin (V10)
+Dry run: would execute: /Example/PM5-Updates/sources/pm5/client/proxmark3 --port /dev/cu.usbmodemFixture01 --flash --no-bwm --no-fpga --image /Example/PM5-Updates/sources/pm5/armsrc/obj/fullimage.elf
+Dry run: would execute if needed after port detection: /Example/PM5-Updates/sources/pm5/client/proxmark3 --port /dev/cu.usbmodemFixture01 -c 'pm5 fpga upgrade -f "/Example/PM5-Updates/sources/pm5/client/resources/fpga_pm5.bin"'
+Dry run: would execute if needed: /Example/PM5-Updates/sources/pm5/client/proxmark3 --port /dev/cu.usbmodemFixture01 -c 'pm5 bwm upgrade -f "/Example/PM5-Updates/sources/pm5/client/resources/proxmark5_ble_wifi_module.bin"'

@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Run the local PM5 desktop client with automatic USB port selection."""
+import argparse
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+UPDATES = ROOT.parent / 'PM5-Updates'
+
+spec = importlib.util.spec_from_file_location('pm5_updater', UPDATES / 'update.py')
+updater = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(updater)
+
+SOURCE = updater.source('pm5')
+CLIENT = SOURCE / 'client' / 'proxmark3'
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--offline', action='store_true', help='Run without opening a hardware connection')
+    mode.add_argument('--build', action='store_true', help='Build only the desktop client from the shared checkout')
+    mode.add_argument('--ports', action='store_true', help='List detected Proxmark USB ports (macOS)')
+    parser.add_argument('--port', type=updater.usb_port, help='USB port; default: auto-detect on macOS')
+    parser.add_argument('-c', '--command', help='Run a client command and exit (quote multiple commands separated by semicolons)')
+    parser.add_argument('-i', '--interactive', action='store_true', help='Stay interactive after running a command')
+    parser.add_argument('--incognito', action='store_true', help='Do not use native client preferences, history or logs')
+    args = parser.parse_args(argv)
+    if args.offline and args.port:
+        parser.error('--offline cannot be combined with --port')
+    if (args.build or args.ports) and (args.port or args.command or args.interactive or args.incognito):
+        parser.error('--build and --ports cannot be combined with session options')
+    if args.ports:
+        ports = updater.detect_ports()
+        print('\n'.join(ports) if ports else 'No Proxmark USB serial ports detected.')
+        return 0
+    if args.build:
+        if not (SOURCE / 'Makefile').is_file():
+            raise ValueError('Sources are missing. Run ../PM5-Updates/update.py fetch first.')
+        return subprocess.run(['make', f'-j{min(os.cpu_count() or 2, 8)}',
+                               'PLATFORM=PM5', 'PLATFORM_EXTRAS=BWM', 'client'], cwd=SOURCE).returncode
+    if not CLIENT.is_file() or not os.access(CLIENT, os.X_OK):
+        raise ValueError('Local client is missing or not executable. Run ./pm5 --build first.')
+    command = [str(CLIENT)]
+    if not args.offline:
+        command.extend(['--port', updater.resolve_port(args.port)])
+    if args.incognito:
+        command.append('--incognito')
+    if args.command is not None:
+        command.extend(['-c', args.command])
+    if args.interactive:
+        command.append('-i')
+    return subprocess.run(command, cwd=ROOT).returncode
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f'Error: {error}', file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

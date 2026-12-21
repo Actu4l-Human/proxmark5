@@ -1,0 +1,1523 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    C1D1356D6CFD76F910750F19 /* PM5BLECentral.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 137F29BA115D1452384E2105 /* PM5BLECentral.swift */;
+    };
+    137F29BA115D1452384E2105 /* PM5BLECentral.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BLECentral.swift;
+      sourceTree = "<group>";
+    };
+    9805FB55D0223DBB4ACE1589 /* PM5BLEFacade.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = D896D478C1A128D67A8668A5 /* PM5BLEFacade.swift */;
+    };
+    D896D478C1A128D67A8668A5 /* PM5BLEFacade.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BLEFacade.swift;
+      sourceTree = "<group>";
+    };
+    D42F85AF27AE9E47EBE4680D /* PM5TransportInterfaces.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = B613D3715C24D858F7236FF5 /* PM5TransportInterfaces.swift */;
+    };
+    B613D3715C24D858F7236FF5 /* PM5TransportInterfaces.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TransportInterfaces.swift;
+      sourceTree = "<group>";
+    };
+    0D3463170C4D4E713B042F66 /* PM5WiFiSocket.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 15C49B8CD7C1FFA5E6E513A5 /* PM5WiFiSocket.swift */;
+    };
+    15C49B8CD7C1FFA5E6E513A5 /* PM5WiFiSocket.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5WiFiSocket.swift;
+      sourceTree = "<group>";
+    };
+    BDEE3E84487B01AC664FDC76 /* PM5WiFiTransport.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 99D8BD5FCF70EFDB7B47551C /* PM5WiFiTransport.swift */;
+    };
+    99D8BD5FCF70EFDB7B47551C /* PM5WiFiTransport.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5WiFiTransport.swift;
+      sourceTree = "<group>";
+    };
+    BCB4214C85EEE5E8CC0C7BDF /* PM5AntennaTuning.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = D8CD198A80FA8E8D971EB679 /* PM5AntennaTuning.swift */;
+    };
+    D8CD198A80FA8E8D971EB679 /* PM5AntennaTuning.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5AntennaTuning.swift;
+      sourceTree = "<group>";
+    };
+    1795CBF73A40310E9AB00E87 /* PM5BWMInfo.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 03AE50AB6538DC0DB0E61BD9 /* PM5BWMInfo.swift */;
+    };
+    03AE50AB6538DC0DB0E61BD9 /* PM5BWMInfo.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BWMInfo.swift;
+      sourceTree = "<group>";
+    };
+    99E24219AEC431BC11B56635 /* PM5BWMNetwork.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = A62D7EA74E4458A955E04E6B /* PM5BWMNetwork.swift */;
+    };
+    A62D7EA74E4458A955E04E6B /* PM5BWMNetwork.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BWMNetwork.swift;
+      sourceTree = "<group>";
+    };
+    AA9FBF34B7006AA3B580EFC6 /* PM5BWMSettings.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E42572D44E8F2D473D9B586C /* PM5BWMSettings.swift */;
+    };
+    E42572D44E8F2D473D9B586C /* PM5BWMSettings.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BWMSettings.swift;
+      sourceTree = "<group>";
+    };
+    66AF1AA338C4AD0AC4958B6A /* PM5BoundedFile.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 85D77E9942DC43CEA0499064 /* PM5BoundedFile.swift */;
+    };
+    85D77E9942DC43CEA0499064 /* PM5BoundedFile.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BoundedFile.swift;
+      sourceTree = "<group>";
+    };
+    9989AC73603566F6AE6EE153 /* PM5Capabilities.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 5F2E129BAA097121A02644CD /* PM5Capabilities.swift */;
+    };
+    5F2E129BAA097121A02644CD /* PM5Capabilities.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5Capabilities.swift;
+      sourceTree = "<group>";
+    };
+    BE525370C0275CA2DCA2544C /* PM5CommandSession.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = DD88239E183151B1195E1201 /* PM5CommandSession.swift */;
+    };
+    DD88239E183151B1195E1201 /* PM5CommandSession.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5CommandSession.swift;
+      sourceTree = "<group>";
+    };
+    15085972DDFF3643498C91DB /* PM5Features.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 1C0620DCAA220EE94CB12315 /* PM5Features.swift */;
+    };
+    1C0620DCAA220EE94CB12315 /* PM5Features.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5Features.swift;
+      sourceTree = "<group>";
+    };
+    3E5403DBD6607B5A157252E7 /* PM5FlashWire.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 7AC225196864D98CE3FD4A66 /* PM5FlashWire.swift */;
+    };
+    7AC225196864D98CE3FD4A66 /* PM5FlashWire.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5FlashWire.swift;
+      sourceTree = "<group>";
+    };
+    30F7CF3B90DB3A3EDC18B6B8 /* PM5Inventory.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 178510E3DF8F63E583A0CCDD /* PM5Inventory.swift */;
+    };
+    178510E3DF8F63E583A0CCDD /* PM5Inventory.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5Inventory.swift;
+      sourceTree = "<group>";
+    };
+    9A9DE5E2266267622016B760 /* PM5LogRedactor.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = ED4ECC73C0B211484C4203EA /* PM5LogRedactor.swift */;
+    };
+    ED4ECC73C0B211484C4203EA /* PM5LogRedactor.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5LogRedactor.swift;
+      sourceTree = "<group>";
+    };
+    DDBD503FA5C7AC2D214C04BB /* PM5NetworkTarget.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = F784F8FF93A59A605CA3BAD9 /* PM5NetworkTarget.swift */;
+    };
+    F784F8FF93A59A605CA3BAD9 /* PM5NetworkTarget.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5NetworkTarget.swift;
+      sourceTree = "<group>";
+    };
+    6FA16AD6546E00A0F5EE0745 /* PM5OSFlasher.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 5755683E2FF5C1C83E1EE658 /* PM5OSFlasher.swift */;
+    };
+    5755683E2FF5C1C83E1EE658 /* PM5OSFlasher.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OSFlasher.swift;
+      sourceTree = "<group>";
+    };
+    EC83AF2200E82A6D97CE481C /* PM5OSImage.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 159EA104D687A52EB43B5A8A /* PM5OSImage.swift */;
+    };
+    159EA104D687A52EB43B5A8A /* PM5OSImage.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OSImage.swift;
+      sourceTree = "<group>";
+    };
+    74323F261ED82621B3268C45 /* PM5PowerSettings.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = A9FF8DE37514A81367D8A8BB /* PM5PowerSettings.swift */;
+    };
+    A9FF8DE37514A81367D8A8BB /* PM5PowerSettings.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5PowerSettings.swift;
+      sourceTree = "<group>";
+    };
+    B44169DBE0671242761B7292 /* PM5TagRecognition.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = D3E84C21499063813CF41E88 /* PM5TagRecognition.swift */;
+    };
+    D3E84C21499063813CF41E88 /* PM5TagRecognition.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TagRecognition.swift;
+      sourceTree = "<group>";
+    };
+    380F911F3BEE913DD832C249 /* PM5TraceAnalysis.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = D01D842D967957F26C747A2C /* PM5TraceAnalysis.swift */;
+    };
+    D01D842D967957F26C747A2C /* PM5TraceAnalysis.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TraceAnalysis.swift;
+      sourceTree = "<group>";
+    };
+    8A8B6966C169D412D3048E17 /* PM5TransportWrite.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = B0D650C2CEE29968DD89F519 /* PM5TransportWrite.swift */;
+    };
+    B0D650C2CEE29968DD89F519 /* PM5TransportWrite.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TransportWrite.swift;
+      sourceTree = "<group>";
+    };
+    8248201B022553560C4D0702 /* PM5Wire.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = C11956372E41930A6643DECC /* PM5Wire.swift */;
+    };
+    C11956372E41930A6643DECC /* PM5Wire.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5Wire.swift;
+      sourceTree = "<group>";
+    };
+    9732D303111D47976286EC91 /* PM5AppLock.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = B5ED822E6E3C2BF96D61DFA5 /* PM5AppLock.swift */;
+    };
+    B5ED822E6E3C2BF96D61DFA5 /* PM5AppLock.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5AppLock.swift;
+      sourceTree = "<group>";
+    };
+    9B4B5B96A3521BC06554511A /* PM5ArchiveStore.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = F04D8DBB78CD0FA00CE42751 /* PM5ArchiveStore.swift */;
+    };
+    F04D8DBB78CD0FA00CE42751 /* PM5ArchiveStore.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5ArchiveStore.swift;
+      sourceTree = "<group>";
+    };
+    10B461B6728717C6623F40D6 /* PM5BackgroundLease.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 6A86D78FFA00B7A23C9F8BB2 /* PM5BackgroundLease.swift */;
+    };
+    6A86D78FFA00B7A23C9F8BB2 /* PM5BackgroundLease.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BackgroundLease.swift;
+      sourceTree = "<group>";
+    };
+    CEA2673A3C8FCFAF3AE8C290 /* PM5DeviceDashboard.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 808BA9F4C82044241D268BC9 /* PM5DeviceDashboard.swift */;
+    };
+    808BA9F4C82044241D268BC9 /* PM5DeviceDashboard.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5DeviceDashboard.swift;
+      sourceTree = "<group>";
+    };
+    CBBFCF4CC5AA7A4A3E7DF6CD /* PM5DeviceDashboardBattery.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E168C6E21D4DF767A019BCC3 /* PM5DeviceDashboardBattery.swift */;
+    };
+    E168C6E21D4DF767A019BCC3 /* PM5DeviceDashboardBattery.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5DeviceDashboardBattery.swift;
+      sourceTree = "<group>";
+    };
+    A8AE8E3F5A9F13957F4B3C02 /* PM5DeviceHealth.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 0A794659C7E262E5191347C7 /* PM5DeviceHealth.swift */;
+    };
+    0A794659C7E262E5191347C7 /* PM5DeviceHealth.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5DeviceHealth.swift;
+      sourceTree = "<group>";
+    };
+    1A6EE3D38003F3AD1A7FBEC7 /* PM5FirmwareUpdateState.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 7543D8CD286D1C2DE5A52F6C /* PM5FirmwareUpdateState.swift */;
+    };
+    7543D8CD286D1C2DE5A52F6C /* PM5FirmwareUpdateState.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5FirmwareUpdateState.swift;
+      sourceTree = "<group>";
+    };
+    998B45D1E379E65C34374EFC /* PM5InventoryHistory.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 3141D330CCDCC57286B042A8 /* PM5InventoryHistory.swift */;
+    };
+    3141D330CCDCC57286B042A8 /* PM5InventoryHistory.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5InventoryHistory.swift;
+      sourceTree = "<group>";
+    };
+    8BAD7DCF8ECB655B8F5664D4 /* PM5InventoryState.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 0C247D54B53E756933AB36F5 /* PM5InventoryState.swift */;
+    };
+    0C247D54B53E756933AB36F5 /* PM5InventoryState.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5InventoryState.swift;
+      sourceTree = "<group>";
+    };
+    36018CA6BD04AA1855B61763 /* PM5MemoryInspector.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 54BE56C2E0898CEC48CE5BB3 /* PM5MemoryInspector.swift */;
+    };
+    54BE56C2E0898CEC48CE5BB3 /* PM5MemoryInspector.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5MemoryInspector.swift;
+      sourceTree = "<group>";
+    };
+    8F8FB43C615E15DF624C7A2E /* PM5OSFlashState.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 33BFAD3D31CFF997BAA6A8D0 /* PM5OSFlashState.swift */;
+    };
+    33BFAD3D31CFF997BAA6A8D0 /* PM5OSFlashState.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OSFlashState.swift;
+      sourceTree = "<group>";
+    };
+    9E4E5ADA52FB72DBBA8680E2 /* PM5RecoveryJournal.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = CD590854C7D2A1D0679AFD41 /* PM5RecoveryJournal.swift */;
+    };
+    CD590854C7D2A1D0679AFD41 /* PM5RecoveryJournal.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5RecoveryJournal.swift;
+      sourceTree = "<group>";
+    };
+    E4DA67FD3B3EE6E913A5A200 /* PM5SecureStorage.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 24B34B24A14754AE528670D9 /* PM5SecureStorage.swift */;
+    };
+    24B34B24A14754AE528670D9 /* PM5SecureStorage.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5SecureStorage.swift;
+      sourceTree = "<group>";
+    };
+    9B18B3A73A8FEA456B09687F /* PM5SessionStatus.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 875B177C21AA6C2CCE01CF80 /* PM5SessionStatus.swift */;
+    };
+    875B177C21AA6C2CCE01CF80 /* PM5SessionStatus.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5SessionStatus.swift;
+      sourceTree = "<group>";
+    };
+    5FC93014096A0F20552E3C90 /* PM5TraceProcessor.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = AE5C02543E0D09F2589CBF04 /* PM5TraceProcessor.swift */;
+    };
+    AE5C02543E0D09F2589CBF04 /* PM5TraceProcessor.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TraceProcessor.swift;
+      sourceTree = "<group>";
+    };
+    9AD9597165DDAD5A018F8064 /* PM5TransportFlashLink.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = BB23E111C396BB71224AB700 /* PM5TransportFlashLink.swift */;
+    };
+    BB23E111C396BB71224AB700 /* PM5TransportFlashLink.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TransportFlashLink.swift;
+      sourceTree = "<group>";
+    };
+    0AF14574D167E983C5F0E991 /* PM5TuningState.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 8BFE2F5D4905FF625C91A307 /* PM5TuningState.swift */;
+    };
+    8BFE2F5D4905FF625C91A307 /* PM5TuningState.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TuningState.swift;
+      sourceTree = "<group>";
+    };
+    5AFEAAB1B82F0BCDF6DC02FC /* PM5UpdateHistory.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = F593DFD27F6F30C1AAED0DA5 /* PM5UpdateHistory.swift */;
+    };
+    F593DFD27F6F30C1AAED0DA5 /* PM5UpdateHistory.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5UpdateHistory.swift;
+      sourceTree = "<group>";
+    };
+    1413514071B1EBB327603288 /* PM5VaultBackup.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = AC43BC8722B5B2D778BECC00 /* PM5VaultBackup.swift */;
+    };
+    AC43BC8722B5B2D778BECC00 /* PM5VaultBackup.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultBackup.swift;
+      sourceTree = "<group>";
+    };
+    9BE6A1042F46C07EBFCBDF4A /* PM5VaultPhoto.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 8ED5293B5EB38F7F3A0432E4 /* PM5VaultPhoto.swift */;
+    };
+    8ED5293B5EB38F7F3A0432E4 /* PM5VaultPhoto.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultPhoto.swift;
+      sourceTree = "<group>";
+    };
+    043CE83B89B371F00FE977F1 /* PM5VaultStorage.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E3528349E1B472F442E41A01 /* PM5VaultStorage.swift */;
+    };
+    E3528349E1B472F442E41A01 /* PM5VaultStorage.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultStorage.swift;
+      sourceTree = "<group>";
+    };
+    C5DABC143BB09EB9FE866DBE /* PM5ViewModel+AntennaTuning.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 0BB7DE58F72F7183EC9EB78D /* PM5ViewModel+AntennaTuning.swift */;
+    };
+    0BB7DE58F72F7183EC9EB78D /* PM5ViewModel+AntennaTuning.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = "PM5ViewModel+AntennaTuning.swift";
+      sourceTree = "<group>";
+    };
+    536752C5FDC4113A6B9E04BA /* PM5ViewModel.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = D294612E7E25FD636930053B /* PM5ViewModel.swift */;
+    };
+    D294612E7E25FD636930053B /* PM5ViewModel.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5ViewModel.swift;
+      sourceTree = "<group>";
+    };
+    C31475FF09C122782362D50F /* SavedTagStore.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E297644795D6DFE97E691390 /* SavedTagStore.swift */;
+    };
+    E297644795D6DFE97E691390 /* SavedTagStore.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = SavedTagStore.swift;
+      sourceTree = "<group>";
+    };
+    1273E79DEC524DC42D9C0AD1 /* PM5App.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 0AAFAEE441705EFCE9A6A7E7 /* PM5App.swift */;
+    };
+    0AAFAEE441705EFCE9A6A7E7 /* PM5App.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5App.swift;
+      sourceTree = "<group>";
+    };
+    375CEF822CD54F7B4E65410A /* PM5BWMSettingsView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 6EABBB4B97BDBFAE0E7D5670 /* PM5BWMSettingsView.swift */;
+    };
+    6EABBB4B97BDBFAE0E7D5670 /* PM5BWMSettingsView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BWMSettingsView.swift;
+      sourceTree = "<group>";
+    };
+    3F3CDB98D497A5D358F5EBC8 /* PM5DeviceDashboardView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 9D0014B87C10D13D54121C83 /* PM5DeviceDashboardView.swift */;
+    };
+    9D0014B87C10D13D54121C83 /* PM5DeviceDashboardView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5DeviceDashboardView.swift;
+      sourceTree = "<group>";
+    };
+    7FEDF70CABBFF0F9EE8532E6 /* PM5InventoryResults.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E57D4613B4EA1232BB38CD22 /* PM5InventoryResults.swift */;
+    };
+    E57D4613B4EA1232BB38CD22 /* PM5InventoryResults.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5InventoryResults.swift;
+      sourceTree = "<group>";
+    };
+    983BEB26BCD33305B9A68EA4 /* PM5InventoryView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 5E305DA6441F6AA0EC89062F /* PM5InventoryView.swift */;
+    };
+    5E305DA6441F6AA0EC89062F /* PM5InventoryView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5InventoryView.swift;
+      sourceTree = "<group>";
+    };
+    8AE23A1B38E8E68CDCEFEBAC /* PM5JournalRecoveryView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 13901EF56DEB43AB645789F3 /* PM5JournalRecoveryView.swift */;
+    };
+    13901EF56DEB43AB645789F3 /* PM5JournalRecoveryView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5JournalRecoveryView.swift;
+      sourceTree = "<group>";
+    };
+    9F634A49096D68BE54660FC3 /* PM5MemoryInspectorView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E819FA520A8B1E4AB4E10EAA /* PM5MemoryInspectorView.swift */;
+    };
+    E819FA520A8B1E4AB4E10EAA /* PM5MemoryInspectorView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5MemoryInspectorView.swift;
+      sourceTree = "<group>";
+    };
+    EBF8D15018E6D42A63B1E965 /* PM5OSUpdateView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = ABDF709D0ED0567E05D38A31 /* PM5OSUpdateView.swift */;
+    };
+    ABDF709D0ED0567E05D38A31 /* PM5OSUpdateView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OSUpdateView.swift;
+      sourceTree = "<group>";
+    };
+    0E11289133D6C733DAB235D9 /* PM5PrivacySettingsView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = BC94839DD73A3725303BD10F /* PM5PrivacySettingsView.swift */;
+    };
+    BC94839DD73A3725303BD10F /* PM5PrivacySettingsView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5PrivacySettingsView.swift;
+      sourceTree = "<group>";
+    };
+    1867B02B3653C49A9A0FA205 /* PM5RFRecoveryView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E7A1A4B616F2814AA8859815 /* PM5RFRecoveryView.swift */;
+    };
+    E7A1A4B616F2814AA8859815 /* PM5RFRecoveryView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5RFRecoveryView.swift;
+      sourceTree = "<group>";
+    };
+    413BB26BD8A366B1E4C2606E /* PM5SessionStatusView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 79811CDA531B87E5725FAF51 /* PM5SessionStatusView.swift */;
+    };
+    79811CDA531B87E5725FAF51 /* PM5SessionStatusView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5SessionStatusView.swift;
+      sourceTree = "<group>";
+    };
+    52A8496CA2CD84968BE0533B /* PM5TuningView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = AEBEE2797C66BEE5E2540BD5 /* PM5TuningView.swift */;
+    };
+    AEBEE2797C66BEE5E2540BD5 /* PM5TuningView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TuningView.swift;
+      sourceTree = "<group>";
+    };
+    C572E5BA1374670BECC15DDE /* PM5UITestFixture.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 5D18E85C499B38109628D287 /* PM5UITestFixture.swift */;
+    };
+    5D18E85C499B38109628D287 /* PM5UITestFixture.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5UITestFixture.swift;
+      sourceTree = "<group>";
+    };
+    42057D6078DEEEF80D38D2CA /* PM5VaultBackupView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 398A180EE354DA80086C1D08 /* PM5VaultBackupView.swift */;
+    };
+    398A180EE354DA80086C1D08 /* PM5VaultBackupView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultBackupView.swift;
+      sourceTree = "<group>";
+    };
+    7B7333C3E79993AF2A63A23A /* PM5VaultCollection.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 24DC1869F31C5F7189F01FEB /* PM5VaultCollection.swift */;
+    };
+    24DC1869F31C5F7189F01FEB /* PM5VaultCollection.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultCollection.swift;
+      sourceTree = "<group>";
+    };
+    5D70B1DE4B035428B5198524 /* PM5VaultEditorView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = DE0BE5FEBB54A7D6B388E2BF /* PM5VaultEditorView.swift */;
+    };
+    DE0BE5FEBB54A7D6B388E2BF /* PM5VaultEditorView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultEditorView.swift;
+      sourceTree = "<group>";
+    };
+    300A035992B41657DF4E3B5D /* PM5VaultRecoveryView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = DDFC0344DD82C7FAB9EECD72 /* PM5VaultRecoveryView.swift */;
+    };
+    DDFC0344DD82C7FAB9EECD72 /* PM5VaultRecoveryView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultRecoveryView.swift;
+      sourceTree = "<group>";
+    };
+    A5177A223678AF022A9D90B7 /* PM5WorkspaceViews.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = F4FB7840724C4E3CA3250275 /* PM5WorkspaceViews.swift */;
+    };
+    F4FB7840724C4E3CA3250275 /* PM5WorkspaceViews.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5WorkspaceViews.swift;
+      sourceTree = "<group>";
+    };
+    77C827F214EEA670B79B9B91 /* RootView.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 3174DB4989A3C8D955EC94D8 /* RootView.swift */;
+    };
+    3174DB4989A3C8D955EC94D8 /* RootView.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = RootView.swift;
+      sourceTree = "<group>";
+    };
+    94939C76A9903EAFFAA6C0CD /* RecoveryUITests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 841FAF2875D54AE2AA66F6F8 /* RecoveryUITests.swift */;
+    };
+    841FAF2875D54AE2AA66F6F8 /* RecoveryUITests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = RecoveryUITests.swift;
+      sourceTree = "<group>";
+    };
+    3E18AD86B07667AA06431148 /* SessionStatusUITests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 388D8052D57666207D840B71 /* SessionStatusUITests.swift */;
+    };
+    388D8052D57666207D840B71 /* SessionStatusUITests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = SessionStatusUITests.swift;
+      sourceTree = "<group>";
+    };
+    B43BDD72FF84C8598ED6ED9E /* PM5AppLockTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = ED216B8131BC04FA124A81D8 /* PM5AppLockTests.swift */;
+    };
+    ED216B8131BC04FA124A81D8 /* PM5AppLockTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5AppLockTests.swift;
+      sourceTree = "<group>";
+    };
+    DF5BB74BBB20048ED2F8B567 /* PM5AsyncBackupTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 21D7728AD2C9BA88DF63DD86 /* PM5AsyncBackupTests.swift */;
+    };
+    21D7728AD2C9BA88DF63DD86 /* PM5AsyncBackupTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5AsyncBackupTests.swift;
+      sourceTree = "<group>";
+    };
+    06537C9B844C43E7BA4A40B7 /* PM5BLEAdapterTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = C4F1C488BDEA76DB8150BF76 /* PM5BLEAdapterTests.swift */;
+    };
+    C4F1C488BDEA76DB8150BF76 /* PM5BLEAdapterTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BLEAdapterTests.swift;
+      sourceTree = "<group>";
+    };
+    7B7684E99D8584D26F430BCD /* PM5BLECacheTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 72D34263175E6C9CE24FF9F2 /* PM5BLECacheTests.swift */;
+    };
+    72D34263175E6C9CE24FF9F2 /* PM5BLECacheTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BLECacheTests.swift;
+      sourceTree = "<group>";
+    };
+    D87C7EB91E1118D35DF9E6F1 /* PM5BWMSettingsTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = BF830C7DC9E34AC6CE0FA113 /* PM5BWMSettingsTests.swift */;
+    };
+    BF830C7DC9E34AC6CE0FA113 /* PM5BWMSettingsTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5BWMSettingsTests.swift;
+      sourceTree = "<group>";
+    };
+    07855F824BF6D9F32E9EF8E5 /* PM5ConnectionAttributionTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 24AF5F7F475B972637EB83BB /* PM5ConnectionAttributionTests.swift */;
+    };
+    24AF5F7F475B972637EB83BB /* PM5ConnectionAttributionTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5ConnectionAttributionTests.swift;
+      sourceTree = "<group>";
+    };
+    815C9EE67CA00DFADC9B4E34 /* PM5DamagedJournalRecoveryTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 991C6A53FFF2A06A7256ED17 /* PM5DamagedJournalRecoveryTests.swift */;
+    };
+    991C6A53FFF2A06A7256ED17 /* PM5DamagedJournalRecoveryTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5DamagedJournalRecoveryTests.swift;
+      sourceTree = "<group>";
+    };
+    ECFC6E003AC7186433F35DA6 /* PM5DeviceDashboardTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 02644B47609D43DE8A05DA6E /* PM5DeviceDashboardTests.swift */;
+    };
+    02644B47609D43DE8A05DA6E /* PM5DeviceDashboardTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5DeviceDashboardTests.swift;
+      sourceTree = "<group>";
+    };
+    C53F5612E293BEFCF2CE7632 /* PM5IdentifyTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = AAC9A7F0DB542E401EE6F859 /* PM5IdentifyTests.swift */;
+    };
+    AAC9A7F0DB542E401EE6F859 /* PM5IdentifyTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5IdentifyTests.swift;
+      sourceTree = "<group>";
+    };
+    A712072C057818B7C9E427EE /* PM5InventoryAppTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 4DD524CEA7F7281F9EB6300D /* PM5InventoryAppTests.swift */;
+    };
+    4DD524CEA7F7281F9EB6300D /* PM5InventoryAppTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5InventoryAppTests.swift;
+      sourceTree = "<group>";
+    };
+    F5EB6C6919A9D374F13E8280 /* PM5MemoryInspectorTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 631195FCA58A2C428D0762A2 /* PM5MemoryInspectorTests.swift */;
+    };
+    631195FCA58A2C428D0762A2 /* PM5MemoryInspectorTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5MemoryInspectorTests.swift;
+      sourceTree = "<group>";
+    };
+    84DF00FD57C8ECB535F67B5C /* PM5OSFlashTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = B4D3C78B41EDD4510626CBAE /* PM5OSFlashTests.swift */;
+    };
+    B4D3C78B41EDD4510626CBAE /* PM5OSFlashTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OSFlashTests.swift;
+      sourceTree = "<group>";
+    };
+    7BAC449977C5999FEAE07B09 /* PM5OTAAttributionTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = F1709F9FEB60B235340ED5B0 /* PM5OTAAttributionTests.swift */;
+    };
+    F1709F9FEB60B235340ED5B0 /* PM5OTAAttributionTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OTAAttributionTests.swift;
+      sourceTree = "<group>";
+    };
+    259627C31BF8139E0236DFD2 /* PM5OTARestoreConsistencyTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 8953AE0673E0EEF7E23B5B6B /* PM5OTARestoreConsistencyTests.swift */;
+    };
+    8953AE0673E0EEF7E23B5B6B /* PM5OTARestoreConsistencyTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5OTARestoreConsistencyTests.swift;
+      sourceTree = "<group>";
+    };
+    9664464DC5E334CD7CA8B8C4 /* PM5RFJournalRecoveryTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 9BCE70D12951DD8D6653FDC6 /* PM5RFJournalRecoveryTests.swift */;
+    };
+    9BCE70D12951DD8D6653FDC6 /* PM5RFJournalRecoveryTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5RFJournalRecoveryTests.swift;
+      sourceTree = "<group>";
+    };
+    283967D8169BC21435A586DF /* PM5RFLifecycleTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 26B41FA1C58A546AE1C9F698 /* PM5RFLifecycleTests.swift */;
+    };
+    26B41FA1C58A546AE1C9F698 /* PM5RFLifecycleTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5RFLifecycleTests.swift;
+      sourceTree = "<group>";
+    };
+    6C678C2B4E49A9DF46D31FD2 /* PM5ReconnectTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = BB8A73E509E0F51FFA7A3B27 /* PM5ReconnectTests.swift */;
+    };
+    BB8A73E509E0F51FFA7A3B27 /* PM5ReconnectTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5ReconnectTests.swift;
+      sourceTree = "<group>";
+    };
+    12228DC5CDD274BCFE44ABAD /* PM5RecoveryJournalTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 8777190CAE574B0861A5F366 /* PM5RecoveryJournalTests.swift */;
+    };
+    8777190CAE574B0861A5F366 /* PM5RecoveryJournalTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5RecoveryJournalTests.swift;
+      sourceTree = "<group>";
+    };
+    C59FC50EEE8B21BD5EA6EFDE /* PM5RecoveryRelaunchTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = F0C40958BE2EEA12CD77C1E2 /* PM5RecoveryRelaunchTests.swift */;
+    };
+    F0C40958BE2EEA12CD77C1E2 /* PM5RecoveryRelaunchTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5RecoveryRelaunchTests.swift;
+      sourceTree = "<group>";
+    };
+    7ACA7C24EBCD93D0131398B7 /* PM5TraceProcessingViewModelTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 9E89D8D6DEDBC60E746EFDDC /* PM5TraceProcessingViewModelTests.swift */;
+    };
+    9E89D8D6DEDBC60E746EFDDC /* PM5TraceProcessingViewModelTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TraceProcessingViewModelTests.swift;
+      sourceTree = "<group>";
+    };
+    3F204FA2677018990EA37F56 /* PM5TraceProcessorTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = FA62AD04B5425E2DDCFE18A3 /* PM5TraceProcessorTests.swift */;
+    };
+    FA62AD04B5425E2DDCFE18A3 /* PM5TraceProcessorTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TraceProcessorTests.swift;
+      sourceTree = "<group>";
+    };
+    3BA221154E1B4240B85132DD /* PM5TraceSessionTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 50ADE13642B36E138FEC574C /* PM5TraceSessionTests.swift */;
+    };
+    50ADE13642B36E138FEC574C /* PM5TraceSessionTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TraceSessionTests.swift;
+      sourceTree = "<group>";
+    };
+    BFA85DFF95E23E6DB5A0F79D /* PM5TransportFlashLinkTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 083423CD63605CD0E161487A /* PM5TransportFlashLinkTests.swift */;
+    };
+    083423CD63605CD0E161487A /* PM5TransportFlashLinkTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TransportFlashLinkTests.swift;
+      sourceTree = "<group>";
+    };
+    B931126E9D821D8DB391C459 /* PM5TuningTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = AEEC51DB36BBFF9254DD5F71 /* PM5TuningTests.swift */;
+    };
+    AEEC51DB36BBFF9254DD5F71 /* PM5TuningTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TuningTests.swift;
+      sourceTree = "<group>";
+    };
+    3DB625E33DC5D87507EAD959 /* PM5VaultBackupTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = DE8B43E3699DD0DCA374BF2A /* PM5VaultBackupTests.swift */;
+    };
+    DE8B43E3699DD0DCA374BF2A /* PM5VaultBackupTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultBackupTests.swift;
+      sourceTree = "<group>";
+    };
+    4FBD350F9E44D380B6DD9580 /* PM5VaultCollectionTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = FC11DACA84601A1F8B989AD4 /* PM5VaultCollectionTests.swift */;
+    };
+    FC11DACA84601A1F8B989AD4 /* PM5VaultCollectionTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultCollectionTests.swift;
+      sourceTree = "<group>";
+    };
+    9DAF9EC4044135EB5F787663 /* PM5VaultPhotoTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 3929F1E1CDB41483485BE076 /* PM5VaultPhotoTests.swift */;
+    };
+    3929F1E1CDB41483485BE076 /* PM5VaultPhotoTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultPhotoTests.swift;
+      sourceTree = "<group>";
+    };
+    8E35A85DA496BE6B3A79AD95 /* PM5VaultRecoveryTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 4CCCB080345A79FDA86C8DDB /* PM5VaultRecoveryTests.swift */;
+    };
+    4CCCB080345A79FDA86C8DDB /* PM5VaultRecoveryTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultRecoveryTests.swift;
+      sourceTree = "<group>";
+    };
+    C9B261D7BFF199318D04199E /* PM5VaultStorageTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 0864F15616C33EE396F0A196 /* PM5VaultStorageTests.swift */;
+    };
+    0864F15616C33EE396F0A196 /* PM5VaultStorageTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5VaultStorageTests.swift;
+      sourceTree = "<group>";
+    };
+    5DEFA0BA08007BB490F1474D /* PM5ViewModelTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = D07F4C311646E849FEBC0D49 /* PM5ViewModelTests.swift */;
+    };
+    D07F4C311646E849FEBC0D49 /* PM5ViewModelTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5ViewModelTests.swift;
+      sourceTree = "<group>";
+    };
+    E8ED04AD5C63731024B7F106 /* PM5WiFiAdapterTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = A709BE7B72BE1AFC6DEFB14B /* PM5WiFiAdapterTests.swift */;
+    };
+    A709BE7B72BE1AFC6DEFB14B /* PM5WiFiAdapterTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5WiFiAdapterTests.swift;
+      sourceTree = "<group>";
+    };
+    67B958AAE55D80966C485EA9 /* PM5WiFiSetupTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 7944F9F7DE0A718BBD0A9446 /* PM5WiFiSetupTests.swift */;
+    };
+    7944F9F7DE0A718BBD0A9446 /* PM5WiFiSetupTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5WiFiSetupTests.swift;
+      sourceTree = "<group>";
+    };
+    F5874D77C615153CFD93EE40 /* Assets.xcassets in Resources */ = {
+      isa = PBXBuildFile;
+      fileRef = D1FBB9E2EAD4E3E80789F8CC /* Assets.xcassets */;
+    };
+    D1FBB9E2EAD4E3E80789F8CC /* Assets.xcassets */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = folder.assetcatalog;
+      path = Assets.xcassets;
+      sourceTree = "<group>";
+    };
+    173B4009138806388FF7BD14 /* PrivacyInfo.xcprivacy in Resources */ = {
+      isa = PBXBuildFile;
+      fileRef = 6D25E760ECAF1F0E4128DDE3 /* PrivacyInfo.xcprivacy */;
+    };
+    6D25E760ECAF1F0E4128DDE3 /* PrivacyInfo.xcprivacy */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = text.xml;
+      path = PrivacyInfo.xcprivacy;
+      sourceTree = "<group>";
+    };
+    7F30BCA9A68624B4FB86B15F /* Info.plist */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = text.plist.xml;
+      path = Info.plist;
+      sourceTree = "<group>";
+    };
+    0A235BE5345F7FC63B1DA577 /* Proxmark5.app */ = {
+      isa = PBXFileReference;
+      explicitFileType = wrapper.application;
+      includeInIndex = 0;
+      path = Proxmark5.app;
+      sourceTree = BUILT_PRODUCTS_DIR;
+    };
+    C1861B4268C7EDE480FD34A2 /* Sources */ = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (
+      C1D1356D6CFD76F910750F19 /* PM5BLECentral.swift in Sources */,
+      9805FB55D0223DBB4ACE1589 /* PM5BLEFacade.swift in Sources */,
+      D42F85AF27AE9E47EBE4680D /* PM5TransportInterfaces.swift in Sources */,
+      0D3463170C4D4E713B042F66 /* PM5WiFiSocket.swift in Sources */,
+      BDEE3E84487B01AC664FDC76 /* PM5WiFiTransport.swift in Sources */,
+      BCB4214C85EEE5E8CC0C7BDF /* PM5AntennaTuning.swift in Sources */,
+      1795CBF73A40310E9AB00E87 /* PM5BWMInfo.swift in Sources */,
+      99E24219AEC431BC11B56635 /* PM5BWMNetwork.swift in Sources */,
+      AA9FBF34B7006AA3B580EFC6 /* PM5BWMSettings.swift in Sources */,
+      66AF1AA338C4AD0AC4958B6A /* PM5BoundedFile.swift in Sources */,
+      9989AC73603566F6AE6EE153 /* PM5Capabilities.swift in Sources */,
+      BE525370C0275CA2DCA2544C /* PM5CommandSession.swift in Sources */,
+      15085972DDFF3643498C91DB /* PM5Features.swift in Sources */,
+      3E5403DBD6607B5A157252E7 /* PM5FlashWire.swift in Sources */,
+      30F7CF3B90DB3A3EDC18B6B8 /* PM5Inventory.swift in Sources */,
+      9A9DE5E2266267622016B760 /* PM5LogRedactor.swift in Sources */,
+      DDBD503FA5C7AC2D214C04BB /* PM5NetworkTarget.swift in Sources */,
+      6FA16AD6546E00A0F5EE0745 /* PM5OSFlasher.swift in Sources */,
+      EC83AF2200E82A6D97CE481C /* PM5OSImage.swift in Sources */,
+      74323F261ED82621B3268C45 /* PM5PowerSettings.swift in Sources */,
+      B44169DBE0671242761B7292 /* PM5TagRecognition.swift in Sources */,
+      380F911F3BEE913DD832C249 /* PM5TraceAnalysis.swift in Sources */,
+      8A8B6966C169D412D3048E17 /* PM5TransportWrite.swift in Sources */,
+      8248201B022553560C4D0702 /* PM5Wire.swift in Sources */,
+      9732D303111D47976286EC91 /* PM5AppLock.swift in Sources */,
+      9B4B5B96A3521BC06554511A /* PM5ArchiveStore.swift in Sources */,
+      10B461B6728717C6623F40D6 /* PM5BackgroundLease.swift in Sources */,
+      CEA2673A3C8FCFAF3AE8C290 /* PM5DeviceDashboard.swift in Sources */,
+      CBBFCF4CC5AA7A4A3E7DF6CD /* PM5DeviceDashboardBattery.swift in Sources */,
+      A8AE8E3F5A9F13957F4B3C02 /* PM5DeviceHealth.swift in Sources */,
+      1A6EE3D38003F3AD1A7FBEC7 /* PM5FirmwareUpdateState.swift in Sources */,
+      998B45D1E379E65C34374EFC /* PM5InventoryHistory.swift in Sources */,
+      8BAD7DCF8ECB655B8F5664D4 /* PM5InventoryState.swift in Sources */,
+      36018CA6BD04AA1855B61763 /* PM5MemoryInspector.swift in Sources */,
+      8F8FB43C615E15DF624C7A2E /* PM5OSFlashState.swift in Sources */,
+      9E4E5ADA52FB72DBBA8680E2 /* PM5RecoveryJournal.swift in Sources */,
+      E4DA67FD3B3EE6E913A5A200 /* PM5SecureStorage.swift in Sources */,
+      9B18B3A73A8FEA456B09687F /* PM5SessionStatus.swift in Sources */,
+      5FC93014096A0F20552E3C90 /* PM5TraceProcessor.swift in Sources */,
+      9AD9597165DDAD5A018F8064 /* PM5TransportFlashLink.swift in Sources */,
+      0AF14574D167E983C5F0E991 /* PM5TuningState.swift in Sources */,
+      5AFEAAB1B82F0BCDF6DC02FC /* PM5UpdateHistory.swift in Sources */,
+      1413514071B1EBB327603288 /* PM5VaultBackup.swift in Sources */,
+      9BE6A1042F46C07EBFCBDF4A /* PM5VaultPhoto.swift in Sources */,
+      043CE83B89B371F00FE977F1 /* PM5VaultStorage.swift in Sources */,
+      C5DABC143BB09EB9FE866DBE /* PM5ViewModel+AntennaTuning.swift in Sources */,
+      536752C5FDC4113A6B9E04BA /* PM5ViewModel.swift in Sources */,
+      C31475FF09C122782362D50F /* SavedTagStore.swift in Sources */,
+      1273E79DEC524DC42D9C0AD1 /* PM5App.swift in Sources */,
+      375CEF822CD54F7B4E65410A /* PM5BWMSettingsView.swift in Sources */,
+      3F3CDB98D497A5D358F5EBC8 /* PM5DeviceDashboardView.swift in Sources */,
+      7FEDF70CABBFF0F9EE8532E6 /* PM5InventoryResults.swift in Sources */,
+      983BEB26BCD33305B9A68EA4 /* PM5InventoryView.swift in Sources */,
+      8AE23A1B38E8E68CDCEFEBAC /* PM5JournalRecoveryView.swift in Sources */,
+      9F634A49096D68BE54660FC3 /* PM5MemoryInspectorView.swift in Sources */,
+      EBF8D15018E6D42A63B1E965 /* PM5OSUpdateView.swift in Sources */,
+      0E11289133D6C733DAB235D9 /* PM5PrivacySettingsView.swift in Sources */,
+      1867B02B3653C49A9A0FA205 /* PM5RFRecoveryView.swift in Sources */,
+      413BB26BD8A366B1E4C2606E /* PM5SessionStatusView.swift in Sources */,
+      52A8496CA2CD84968BE0533B /* PM5TuningView.swift in Sources */,
+      C572E5BA1374670BECC15DDE /* PM5UITestFixture.swift in Sources */,
+      42057D6078DEEEF80D38D2CA /* PM5VaultBackupView.swift in Sources */,
+      7B7333C3E79993AF2A63A23A /* PM5VaultCollection.swift in Sources */,
+      5D70B1DE4B035428B5198524 /* PM5VaultEditorView.swift in Sources */,
+      300A035992B41657DF4E3B5D /* PM5VaultRecoveryView.swift in Sources */,
+      A5177A223678AF022A9D90B7 /* PM5WorkspaceViews.swift in Sources */,
+      77C827F214EEA670B79B9B91 /* RootView.swift in Sources */,
+      );
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    C56D1699DC0E94B51AD8815F /* Resources */ = {
+      isa = PBXResourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (F5874D77C615153CFD93EE40 /* Assets.xcassets in Resources */, 173B4009138806388FF7BD14 /* PrivacyInfo.xcprivacy in Resources */,);
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    EF760803F9AE2877478A6BAE /* Frameworks */ = {
+      isa = PBXFrameworksBuildPhase;
+      buildActionMask = 2147483647;
+      files = ();
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    C25A742C8F8F0ED1D7072125 /* Main group */ = {
+      isa = PBXGroup;
+      children = (28B88CA72DE3401264A8B09B /* Sources */, AF548EBB63BA71869A9AACA1 /* Resources */, 05F4ECE0589608FB0055094F /* Products */, DB113C351939AD19F4BE136C /* UI Tests */,512943943502FF60B12BB759 /* App Tests */,);
+      sourceTree = "<group>";
+    };
+    8275C95CD06FE2BEF79E089C /* Core */ = {
+      isa = PBXGroup;
+      children = (
+      D8CD198A80FA8E8D971EB679 /* PM5AntennaTuning.swift */,
+      03AE50AB6538DC0DB0E61BD9 /* PM5BWMInfo.swift */,
+      A62D7EA74E4458A955E04E6B /* PM5BWMNetwork.swift */,
+      E42572D44E8F2D473D9B586C /* PM5BWMSettings.swift */,
+      85D77E9942DC43CEA0499064 /* PM5BoundedFile.swift */,
+      5F2E129BAA097121A02644CD /* PM5Capabilities.swift */,
+      DD88239E183151B1195E1201 /* PM5CommandSession.swift */,
+      1C0620DCAA220EE94CB12315 /* PM5Features.swift */,
+      7AC225196864D98CE3FD4A66 /* PM5FlashWire.swift */,
+      178510E3DF8F63E583A0CCDD /* PM5Inventory.swift */,
+      ED4ECC73C0B211484C4203EA /* PM5LogRedactor.swift */,
+      F784F8FF93A59A605CA3BAD9 /* PM5NetworkTarget.swift */,
+      5755683E2FF5C1C83E1EE658 /* PM5OSFlasher.swift */,
+      159EA104D687A52EB43B5A8A /* PM5OSImage.swift */,
+      A9FF8DE37514A81367D8A8BB /* PM5PowerSettings.swift */,
+      D3E84C21499063813CF41E88 /* PM5TagRecognition.swift */,
+      D01D842D967957F26C747A2C /* PM5TraceAnalysis.swift */,
+      B0D650C2CEE29968DD89F519 /* PM5TransportWrite.swift */,
+      C11956372E41930A6643DECC /* PM5Wire.swift */,
+      );
+      path = Core;
+      sourceTree = "<group>";
+    };
+    659DE27624E6D7DA35EAA92F /* Bluetooth */ = {
+      isa = PBXGroup;
+      children = (
+      137F29BA115D1452384E2105 /* PM5BLECentral.swift */,
+      D896D478C1A128D67A8668A5 /* PM5BLEFacade.swift */,
+      B613D3715C24D858F7236FF5 /* PM5TransportInterfaces.swift */,
+      15C49B8CD7C1FFA5E6E513A5 /* PM5WiFiSocket.swift */,
+      99D8BD5FCF70EFDB7B47551C /* PM5WiFiTransport.swift */,
+      );
+      path = Bluetooth;
+      sourceTree = "<group>";
+    };
+    AE62FD0864551EBF827FCDDC /* Models */ = {
+      isa = PBXGroup;
+      children = (
+      B5ED822E6E3C2BF96D61DFA5 /* PM5AppLock.swift */,
+      F04D8DBB78CD0FA00CE42751 /* PM5ArchiveStore.swift */,
+      6A86D78FFA00B7A23C9F8BB2 /* PM5BackgroundLease.swift */,
+      808BA9F4C82044241D268BC9 /* PM5DeviceDashboard.swift */,
+      E168C6E21D4DF767A019BCC3 /* PM5DeviceDashboardBattery.swift */,
+      0A794659C7E262E5191347C7 /* PM5DeviceHealth.swift */,
+      7543D8CD286D1C2DE5A52F6C /* PM5FirmwareUpdateState.swift */,
+      3141D330CCDCC57286B042A8 /* PM5InventoryHistory.swift */,
+      0C247D54B53E756933AB36F5 /* PM5InventoryState.swift */,
+      54BE56C2E0898CEC48CE5BB3 /* PM5MemoryInspector.swift */,
+      33BFAD3D31CFF997BAA6A8D0 /* PM5OSFlashState.swift */,
+      CD590854C7D2A1D0679AFD41 /* PM5RecoveryJournal.swift */,
+      24B34B24A14754AE528670D9 /* PM5SecureStorage.swift */,
+      875B177C21AA6C2CCE01CF80 /* PM5SessionStatus.swift */,
+      AE5C02543E0D09F2589CBF04 /* PM5TraceProcessor.swift */,
+      BB23E111C396BB71224AB700 /* PM5TransportFlashLink.swift */,
+      8BFE2F5D4905FF625C91A307 /* PM5TuningState.swift */,
+      F593DFD27F6F30C1AAED0DA5 /* PM5UpdateHistory.swift */,
+      AC43BC8722B5B2D778BECC00 /* PM5VaultBackup.swift */,
+      8ED5293B5EB38F7F3A0432E4 /* PM5VaultPhoto.swift */,
+      E3528349E1B472F442E41A01 /* PM5VaultStorage.swift */,
+      0BB7DE58F72F7183EC9EB78D /* PM5ViewModel+AntennaTuning.swift */,
+      D294612E7E25FD636930053B /* PM5ViewModel.swift */,
+      E297644795D6DFE97E691390 /* SavedTagStore.swift */,
+      );
+      path = Models;
+      sourceTree = "<group>";
+    };
+    78A9B85E0B266A3F322E37D1 /* Views */ = {
+      isa = PBXGroup;
+      children = (
+      0AAFAEE441705EFCE9A6A7E7 /* PM5App.swift */,
+      6EABBB4B97BDBFAE0E7D5670 /* PM5BWMSettingsView.swift */,
+      9D0014B87C10D13D54121C83 /* PM5DeviceDashboardView.swift */,
+      E57D4613B4EA1232BB38CD22 /* PM5InventoryResults.swift */,
+      5E305DA6441F6AA0EC89062F /* PM5InventoryView.swift */,
+      13901EF56DEB43AB645789F3 /* PM5JournalRecoveryView.swift */,
+      E819FA520A8B1E4AB4E10EAA /* PM5MemoryInspectorView.swift */,
+      ABDF709D0ED0567E05D38A31 /* PM5OSUpdateView.swift */,
+      BC94839DD73A3725303BD10F /* PM5PrivacySettingsView.swift */,
+      E7A1A4B616F2814AA8859815 /* PM5RFRecoveryView.swift */,
+      79811CDA531B87E5725FAF51 /* PM5SessionStatusView.swift */,
+      AEBEE2797C66BEE5E2540BD5 /* PM5TuningView.swift */,
+      5D18E85C499B38109628D287 /* PM5UITestFixture.swift */,
+      398A180EE354DA80086C1D08 /* PM5VaultBackupView.swift */,
+      24DC1869F31C5F7189F01FEB /* PM5VaultCollection.swift */,
+      DE0BE5FEBB54A7D6B388E2BF /* PM5VaultEditorView.swift */,
+      DDFC0344DD82C7FAB9EECD72 /* PM5VaultRecoveryView.swift */,
+      F4FB7840724C4E3CA3250275 /* PM5WorkspaceViews.swift */,
+      3174DB4989A3C8D955EC94D8 /* RootView.swift */,
+      );
+      path = Views;
+      sourceTree = "<group>";
+    };
+    28B88CA72DE3401264A8B09B /* Sources */ = {
+      isa = PBXGroup;
+      children = (
+      8275C95CD06FE2BEF79E089C /* Core */,
+      659DE27624E6D7DA35EAA92F /* Bluetooth */,
+      AE62FD0864551EBF827FCDDC /* Models */,
+      78A9B85E0B266A3F322E37D1 /* Views */,
+      );
+      path = Proxmark5/Sources;
+      sourceTree = "<group>";
+    };
+    AF548EBB63BA71869A9AACA1 /* Resources */ = {
+      isa = PBXGroup;
+      children = (D1FBB9E2EAD4E3E80789F8CC /* Assets.xcassets */, 6D25E760ECAF1F0E4128DDE3 /* PrivacyInfo.xcprivacy */, 7F30BCA9A68624B4FB86B15F /* Info.plist */,);
+      path = Proxmark5/Resources;
+      sourceTree = "<group>";
+    };
+    05F4ECE0589608FB0055094F /* Products */ = {
+      isa = PBXGroup;
+      children = (0A235BE5345F7FC63B1DA577 /* Proxmark5.app */, 241B9247495572F8FD005046 /* PM5UITests.xctest */,F15413BCA18DA01571D162B9 /* PM5AppTests.xctest */,);
+      name = Products;
+      sourceTree = "<group>";
+    };
+    725E4C125CF3D1279443A96B /* Proxmark5 */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = 9551F7FDE72B478D57DCF452 /* Build configuration list for PBXNativeTarget "Proxmark5" */;
+      buildPhases = (C1861B4268C7EDE480FD34A2 /* Sources */, C56D1699DC0E94B51AD8815F /* Resources */, EF760803F9AE2877478A6BAE /* Frameworks */,);
+      buildRules = ();
+      dependencies = ();
+      name = Proxmark5;
+      productReference = 0A235BE5345F7FC63B1DA577 /* Proxmark5.app */;
+      productName = Proxmark5;
+      productType = "com.apple.product-type.application";
+    };
+    7E8BDF4D26B331AF09093435 /* Project */ = {
+      isa = PBXProject;
+      attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600; TargetAttributes = { 725E4C125CF3D1279443A96B = { CreatedOnToolsVersion = 16.0; }; }; };
+      buildConfigurationList = 846CFB931FE7B9A94302696F /* Build configuration list for PBXProject */;
+      compatibilityVersion = "Xcode 14.0";
+      developmentRegion = en;
+      hasScannedForEncodings = 0;
+      mainGroup = C25A742C8F8F0ED1D7072125;
+      productRefGroup = 05F4ECE0589608FB0055094F /* Products */;
+      projectDirPath = "";
+      projectRoot = "";
+      targets = (725E4C125CF3D1279443A96B /* Proxmark5 */, 7E0824F63CE6BCCC74CE8E3C /* PM5UITests */,15E829E14777D15884C0A5CA /* PM5AppTests */,);
+    };
+    8F048C589CDEF9E4FF75C2B0 /* Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CLANG_ENABLE_MODULES = YES;
+        CLANG_ENABLE_OBJC_ARC = YES;
+        SDKROOT = iphoneos;
+        IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = 1;
+        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+        DEBUG_INFORMATION_FORMAT = dwarf;
+        ENABLE_TESTABILITY = YES;
+        GCC_OPTIMIZATION_LEVEL = 0;
+        SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+        ONLY_ACTIVE_ARCH = YES;
+      };
+      name = Debug;
+    };
+    DF85E603B6BDCE3C83426E81 /* Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CLANG_ENABLE_MODULES = YES;
+        CLANG_ENABLE_OBJC_ARC = YES;
+        SDKROOT = iphoneos;
+        IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = 1;
+        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+        DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+        SWIFT_COMPILATION_MODE = wholemodule;
+        SWIFT_OPTIMIZATION_LEVEL = "-O";
+      };
+      name = Release;
+    };
+    09DDBC9988CA12DADA4F422D /* Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+        CURRENT_PROJECT_VERSION = 10;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = Proxmark5/Resources/Info.plist;
+        IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+        MARKETING_VERSION = 1.0.0;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SWIFT_VERSION = 5.0;
+        SWIFT_EMIT_LOC_STRINGS = YES;
+        TARGETED_DEVICE_FAMILY = 1;
+        SUPPORTS_MACCATALYST = NO;
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+        GCC_PREPROCESSOR_DEFINITIONS = "DEBUG=1";
+        "DEVELOPMENT_TEAM" = "";
+        "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion";
+        "CODE_SIGN_STYLE" = "Automatic";
+        "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
+      };
+      name = Debug;
+    };
+    BD8F2E73FA1FB34ED9B33699 /* Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+        CURRENT_PROJECT_VERSION = 10;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = Proxmark5/Resources/Info.plist;
+        IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+        MARKETING_VERSION = 1.0.0;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SWIFT_VERSION = 5.0;
+        SWIFT_EMIT_LOC_STRINGS = YES;
+        TARGETED_DEVICE_FAMILY = 1;
+        SUPPORTS_MACCATALYST = NO;
+        "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion";
+        "DEVELOPMENT_TEAM" = "";
+        "CODE_SIGN_STYLE" = "Automatic";
+        "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
+      };
+      name = Release;
+    };
+    846CFB931FE7B9A94302696F /* Build configuration list for PBXProject */ = {
+      isa = XCConfigurationList;
+      buildConfigurations = (8F048C589CDEF9E4FF75C2B0 /* Debug */, DF85E603B6BDCE3C83426E81 /* Release */,);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    9551F7FDE72B478D57DCF452 /* Build configuration list for PBXNativeTarget */ = {
+      isa = XCConfigurationList;
+      buildConfigurations = (09DDBC9988CA12DADA4F422D /* Debug */, BD8F2E73FA1FB34ED9B33699 /* Release */,);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    DB113C351939AD19F4BE136C /* UI Tests */ = {
+      isa = PBXGroup;
+      children = (841FAF2875D54AE2AA66F6F8,388D8052D57666207D840B71,);
+      path = Tests/PM5UITests;
+      sourceTree = "<group>";
+    };
+    241B9247495572F8FD005046 /* PM5UITests.xctest */ = {
+      isa = PBXFileReference;
+      explicitFileType = wrapper.cfbundle;
+      includeInIndex = 0;
+      path = PM5UITests.xctest;
+      sourceTree = BUILT_PRODUCTS_DIR;
+    };
+    2D4330B7E49625F2DE7EE651 /* UI Test Sources */ = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (94939C76A9903EAFFAA6C0CD,3E18AD86B07667AA06431148,);
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    748A9FD385F5FEBDF122DC14 /* App proxy */ = {
+      isa = PBXContainerItemProxy;
+      containerPortal = 7E8BDF4D26B331AF09093435;
+      proxyType = 1;
+      remoteGlobalIDString = 725E4C125CF3D1279443A96B;
+      remoteInfo = Proxmark5;
+    };
+    BE99EC18581A2BB58695871A /* App dependency */ = {
+      isa = PBXTargetDependency;
+      target = 725E4C125CF3D1279443A96B;
+      targetProxy = 748A9FD385F5FEBDF122DC14;
+    };
+    7E0824F63CE6BCCC74CE8E3C /* PM5UITests */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = DCFF05C913B3D9C8930DB1BF;
+      buildPhases = (2D4330B7E49625F2DE7EE651,);
+      buildRules = ();
+      dependencies = (BE99EC18581A2BB58695871A,);
+      name = PM5UITests;
+      productName = PM5UITests;
+      productReference = 241B9247495572F8FD005046;
+      productType = "com.apple.product-type.bundle.ui-testing";
+    };
+    3728888A32F0A8FDB2D15A4D /* Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        GENERATE_INFOPLIST_FILE = YES;
+        TEST_TARGET_NAME = Proxmark5;
+        SWIFT_VERSION = 5.0;
+        "CODE_SIGN_STYLE" = "Automatic";
+        "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion.UITests";
+      };
+      name = Debug;
+    };
+    C053D966652B2E1AABFC3644 /* Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        GENERATE_INFOPLIST_FILE = YES;
+        TEST_TARGET_NAME = Proxmark5;
+        SWIFT_VERSION = 5.0;
+        "CODE_SIGN_STYLE" = "Automatic";
+        "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion.UITests";
+      };
+      name = Release;
+    };
+    DCFF05C913B3D9C8930DB1BF /* UI test configurations */ = {
+      isa = XCConfigurationList;
+      buildConfigurations = (3728888A32F0A8FDB2D15A4D,C053D966652B2E1AABFC3644,);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+    512943943502FF60B12BB759 /* App Tests */ = {
+      isa = PBXGroup;
+      children = (ED216B8131BC04FA124A81D8,21D7728AD2C9BA88DF63DD86,C4F1C488BDEA76DB8150BF76,72D34263175E6C9CE24FF9F2,BF830C7DC9E34AC6CE0FA113,24AF5F7F475B972637EB83BB,991C6A53FFF2A06A7256ED17,02644B47609D43DE8A05DA6E,AAC9A7F0DB542E401EE6F859,4DD524CEA7F7281F9EB6300D,631195FCA58A2C428D0762A2,B4D3C78B41EDD4510626CBAE,F1709F9FEB60B235340ED5B0,8953AE0673E0EEF7E23B5B6B,9BCE70D12951DD8D6653FDC6,26B41FA1C58A546AE1C9F698,BB8A73E509E0F51FFA7A3B27,8777190CAE574B0861A5F366,F0C40958BE2EEA12CD77C1E2,9E89D8D6DEDBC60E746EFDDC,FA62AD04B5425E2DDCFE18A3,50ADE13642B36E138FEC574C,083423CD63605CD0E161487A,AEEC51DB36BBFF9254DD5F71,DE8B43E3699DD0DCA374BF2A,FC11DACA84601A1F8B989AD4,3929F1E1CDB41483485BE076,4CCCB080345A79FDA86C8DDB,0864F15616C33EE396F0A196,D07F4C311646E849FEBC0D49,A709BE7B72BE1AFC6DEFB14B,7944F9F7DE0A718BBD0A9446,);
+      path = Tests/PM5AppTests;
+      sourceTree = "<group>";
+    };
+    F15413BCA18DA01571D162B9 /* PM5AppTests.xctest */ = {
+      isa = PBXFileReference;
+      explicitFileType = wrapper.cfbundle;
+      includeInIndex = 0;
+      path = PM5AppTests.xctest;
+      sourceTree = BUILT_PRODUCTS_DIR;
+    };
+    63324A9964EB125D9A9B75AD /* App Test Sources */ = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (B43BDD72FF84C8598ED6ED9E,DF5BB74BBB20048ED2F8B567,06537C9B844C43E7BA4A40B7,7B7684E99D8584D26F430BCD,D87C7EB91E1118D35DF9E6F1,07855F824BF6D9F32E9EF8E5,815C9EE67CA00DFADC9B4E34,ECFC6E003AC7186433F35DA6,C53F5612E293BEFCF2CE7632,A712072C057818B7C9E427EE,F5EB6C6919A9D374F13E8280,84DF00FD57C8ECB535F67B5C,7BAC449977C5999FEAE07B09,259627C31BF8139E0236DFD2,9664464DC5E334CD7CA8B8C4,283967D8169BC21435A586DF,6C678C2B4E49A9DF46D31FD2,12228DC5CDD274BCFE44ABAD,C59FC50EEE8B21BD5EA6EFDE,7ACA7C24EBCD93D0131398B7,3F204FA2677018990EA37F56,3BA221154E1B4240B85132DD,BFA85DFF95E23E6DB5A0F79D,B931126E9D821D8DB391C459,3DB625E33DC5D87507EAD959,4FBD350F9E44D380B6DD9580,9DAF9EC4044135EB5F787663,8E35A85DA496BE6B3A79AD95,C9B261D7BFF199318D04199E,5DEFA0BA08007BB490F1474D,E8ED04AD5C63731024B7F106,67B958AAE55D80966C485EA9,);
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    953D9DD9E5260B9623D1EBFB /* App proxy */ = {
+      isa = PBXContainerItemProxy;
+      containerPortal = 7E8BDF4D26B331AF09093435;
+      proxyType = 1;
+      remoteGlobalIDString = 725E4C125CF3D1279443A96B;
+      remoteInfo = Proxmark5;
+    };
+    4639F9B84FDC7E7E6F88621F /* App dependency */ = {
+      isa = PBXTargetDependency;
+      target = 725E4C125CF3D1279443A96B;
+      targetProxy = 953D9DD9E5260B9623D1EBFB;
+    };
+    15E829E14777D15884C0A5CA /* PM5AppTests */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = 5BE6F054FA8669B19EE27857;
+      buildPhases = (63324A9964EB125D9A9B75AD,);
+      buildRules = ();
+      dependencies = (4639F9B84FDC7E7E6F88621F,);
+      name = PM5AppTests;
+      productName = PM5AppTests;
+      productReference = F15413BCA18DA01571D162B9;
+      productType = "com.apple.product-type.bundle.unit-test";
+    };
+    25A89B6EB3B9418A9A13817D /* Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        GENERATE_INFOPLIST_FILE = YES;
+        TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Proxmark5.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Proxmark5";
+        BUNDLE_LOADER = "$(TEST_HOST)";
+        SWIFT_VERSION = 5.0;
+        "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion.AppTests";
+        "CODE_SIGN_STYLE" = "Automatic";
+      };
+      name = Debug;
+    };
+    BD7992441759FECCDB8148D2 /* Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        GENERATE_INFOPLIST_FILE = YES;
+        TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Proxmark5.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Proxmark5";
+        BUNDLE_LOADER = "$(TEST_HOST)";
+        SWIFT_VERSION = 5.0;
+        "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion.AppTests";
+        "CODE_SIGN_STYLE" = "Automatic";
+      };
+      name = Release;
+    };
+    5BE6F054FA8669B19EE27857 /* App test configurations */ = {
+      isa = XCConfigurationList;
+      buildConfigurations = (25A89B6EB3B9418A9A13817D,BD7992441759FECCDB8148D2,);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Release;
+    };
+  };
+  rootObject = 7E8BDF4D26B331AF09093435 /* Project */;
+}

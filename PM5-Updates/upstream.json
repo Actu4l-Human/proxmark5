@@ -1,0 +1,161 @@
+{
+  "reviewed": "2026-12-20",
+  "app_reviewed_os": [
+    "c1dc5df9e",
+    "85287c5ae"
+  ],
+  "pm5": {
+    "repository": "RfidResearchGroup/proxmark3",
+    "commit": "c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9",
+    "scope": "Source review of the PM5 Companion and updater boundary: NG/OLD/MIX frames, capabilities v13, ISO 15693 inventory, BWM Wi-Fi/OTA/info/power commands, OS vectors, bootrom flash protocol, client flash flags and FPGA usercode. No device captures.",
+    "sources": [
+      {
+        "path": "include/pm3_cmd.h",
+        "sha256": "1e0a4887b05dfffb389264af0683510b50b29f39c3dca97574f152d33a03b1e1",
+        "size_bytes": 82630
+      },
+      {
+        "path": "armsrc/appmain.c",
+        "sha256": "74f9949f06de57ede35ac912e77913e4ac1265354608fee4d357d17d4478f230",
+        "size_bytes": 214586
+      },
+      {
+        "path": "armsrc/BigBuf.c",
+        "sha256": "66c9907b41d33a5fcb2a40577339aa4893d902c643ba6accee88195b58c27ed6",
+        "size_bytes": 15221
+      },
+      {
+        "path": "armsrc/bwm_wifi.c",
+        "sha256": "bdc3bbac04e5ea731ec235841ffef52e398f0c0ae608264357501c5ed025bd35",
+        "size_bytes": 24258
+      },
+      {
+        "path": "armsrc/iso15693.c",
+        "sha256": "ff49f1ec1b1f345023ac3e2c729fe69a9cc355536e58118cb9cda78cc724f795",
+        "size_bytes": 154648
+      },
+      {
+        "path": "armsrc/startup_at32f435_437.s",
+        "sha256": "6e92484829b410f67a3e2968ffc447ed33374b44fc9437472f4899fe2306cd7b",
+        "size_bytes": 22603
+      },
+      {
+        "path": "armsrc/Makefile",
+        "sha256": "788b937b042bc9b7d9e6eac9ff0546c8c8b34f0843f0d3c98cacef4d68c57521",
+        "size_bytes": 15213
+      },
+      {
+        "path": "client/src/cmdbwm.c",
+        "sha256": "37d904b914aaa8c105d3a3f6dd7c8c931e51ec7475d088b141ba20cfe48294d4",
+        "size_bytes": 70194
+      },
+      {
+        "path": "client/src/cmdfpga.c",
+        "sha256": "61e470e250c6d03b399d5ad8a140eee6f6c36bcfa1c97067935fe6d10ee1dab2",
+        "size_bytes": 11069
+      },
+      {
+        "path": "client/src/cmdpm5.c",
+        "sha256": "e73e42ecae9552923dca024ecd32e92014c677c3de53c9b0ead7b60ff15de5ca",
+        "size_bytes": 44279
+      },
+      {
+        "path": "client/src/comms.c",
+        "sha256": "6a797d1b845cb9cbd5700c9861b5c9953bdf9a4647845d24acd72ef4741412b0",
+        "size_bytes": 67654
+      },
+      {
+        "path": "client/src/flash.c",
+        "sha256": "a1788885fd0a9e143372aaa13d9a760a3228fd0462dd5fc8e71d90d5f6b81c39",
+        "size_bytes": 68489
+      },
+      {
+        "path": "client/src/proxmark3.c",
+        "sha256": "149f9eecb0884a11617987df6f4a7751046edbe5e21ac38e69b856f735b05f59",
+        "size_bytes": 74134
+      },
+      {
+        "path": "bootrom/bootrom.c",
+        "sha256": "8e3f7f3e3fd5b8b9b32d84aac1161796ea080c80dc51907723779e9b6421335b",
+        "size_bytes": 27265
+      },
+      {
+        "path": "bootrom/bwm_boot.c",
+        "sha256": "ebeab9d89b7586da5a2cd95c7dea57858043aa041f8e64d0f9992f7a872125ee",
+        "size_bytes": 9921
+      },
+      {
+        "path": "common/commonutil.c",
+        "sha256": "270f9eb242a8990a8fe41576c58474030bc9f016ce4faedb660b83c61358ed51",
+        "size_bytes": 23789
+      },
+      {
+        "path": "common/crc32.c",
+        "sha256": "23173f9d47e4e7f195618ff016818993860b416e982f16cef0e1552c9e052d18",
+        "size_bytes": 1686
+      },
+      {
+        "path": "tools/mkversion.sh",
+        "sha256": "62a13bcec99926abbc7534b0ef122bce139e2b3aacd67230257e1e585c0b18cc",
+        "size_bytes": 4378
+      },
+      {
+        "path": "doc/md/PM5_Start_Here/PM5-BWM-USAGE.md",
+        "sha256": "0b701d0943bb54a7ae283380783349052efff7574051d62449070c80ba764641",
+        "size_bytes": 22105
+      }
+    ]
+  },
+  "bwm": {
+    "repository": "RfidResearchGroup/Proxmark5_BWM_esp32",
+    "commit": "2d08d92eff6164a26fe8dfbfe83984e669643480",
+    "scope": "Source review of the BWM firmware the app and updater target: OTA state machine, BLE service and parameters, TCP port, build artifact naming. No device captures.",
+    "sources": [
+      {
+        "path": ".github/workflows/esp-idf-build.yml",
+        "sha256": "1c86b9e62f9a106b61c50ec483ffcccad3f8cc959ce14812f448eb4e9595d5f3",
+        "size_bytes": 4857
+      },
+      {
+        "path": "main/main.c",
+        "sha256": "b91e71eddcf97a3b39a87da22fee9625f8a2f0447b95c069229d163e12361475",
+        "size_bytes": 154156
+      },
+      {
+        "path": "main/app_com_defs.h",
+        "sha256": "30cc429b5131104def2094086c46ca824c6826cabb3e7ef1df2badbf706c210c",
+        "size_bytes": 24956
+      },
+      {
+        "path": "components/app_ble_spp/ble_spp_server.h",
+        "sha256": "4b30dfe09fd8de25cfa36121b1c06488b0683942ed4df5ac3c39780a05b20606",
+        "size_bytes": 876
+      },
+      {
+        "path": "components/app_ble_spp/app_ble_spp.c",
+        "sha256": "3360838b98f3e23ba0334e8e211d56ec4d592610efdfb0965f486918e43a7b3a",
+        "size_bytes": 74975
+      },
+      {
+        "path": "components/app_ota_ops/app_ota_ops.c",
+        "sha256": "240b6fdbf206c28629f629ef1d1b2292f89d6f4cf715028499f84995fd326331",
+        "size_bytes": 8631
+      },
+      {
+        "path": "components/app_uart_cmd/app_cmd_uart.c",
+        "sha256": "74535f7d8991ca048d6d7a94a1a00778ced93a62574075bfe86c74477628eab6",
+        "size_bytes": 27728
+      },
+      {
+        "path": "components/app_tcp_server/app_tcp_server.c",
+        "sha256": "910575fb4b94712973190c1e297481260b659186ea51ce934618f471ae6c2b99",
+        "size_bytes": 32133
+      },
+      {
+        "path": "sdkconfig.defaults",
+        "sha256": "6505e5973443a533275398e19447d04695ad11b2d9a269d196687ca0354a4056",
+        "size_bytes": 4358
+      }
+    ]
+  }
+}

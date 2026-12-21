@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>PM5 Companion</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock PM5 Companion and protect your local scans, vault, and device settings.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Connect directly to your Proxmark5 Battery Wireless Module for RFID diagnostics and scanning.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect directly to your Proxmark5 BWM TCP service on your private Wi-Fi network; no Internet is used.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>iOS requires location permission to read your current Wi-Fi network name for PM5 setup. PM5 Companion does not request or store your location coordinates.</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+		<string>bluetooth-le</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+</dict>
+</plist>

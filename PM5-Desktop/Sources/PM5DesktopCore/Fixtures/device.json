@@ -1,0 +1,10 @@
+{
+  "port": "/dev/cu.usbmodemFixture01", "nonce_ping_verified": true,
+  "version_text": "private serial in a raw version banner",
+  "os_line": "Iceman/master/v4.21611-900-gc1dc5df9e-suspect 2026-12-20 09:23:17 9f8e7d6c5b",
+  "bootrom_line": "v4.21611-900-gc1dc5df9e-suspect",
+  "capabilities_hex": "0d0000000000000000000080000000000202", "capabilities_version": 13,
+  "capabilities_v13": {"is_pm5": true, "has_bwm": true, "has_hf_a": true, "has_iso15693": true, "has_lf": true, "maximum_payload": 2048},
+  "battery": {"present": true, "gauge_ok": true, "charge_percent": 87, "voltage_mv": 4053, "current_ma": 117, "remaining_mah": 888, "full_charge_mah": 1020, "design_capacity_mah": 1100, "temperature_c": 26.2, "charger_fault": 0, "charge_status": 2, "health_percent": 92},
+  "battery_error": null, "bwm_version": "V9", "bwm_version_error": null
+}
