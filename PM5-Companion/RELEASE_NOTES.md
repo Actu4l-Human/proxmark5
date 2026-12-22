@@ -1,4 +1,4 @@
-# PM5 1.5.0 (build 16) — 21 December 2026
+# PM5 1.5.0 (build 17) — 22 December 2026
 
 Tags can now be used, copied and put back with far less hand work, on the iPhone and on the Mac.
 
