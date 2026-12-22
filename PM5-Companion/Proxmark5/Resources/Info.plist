@@ -30,19 +30,6 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.proxmark.binary</string>
-				<string>com.apple.macbinary-archive</string>
-			</array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeName</key>
-			<string>PM5 tag export</string>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>LSHandlerRank</key>
-			<string>Alternate</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>public.json</string>
 			</array>
 		</dict>
 	</array>

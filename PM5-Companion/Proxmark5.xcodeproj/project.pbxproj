@@ -1579,7 +1579,7 @@
       buildSettings = {
         ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-        CURRENT_PROJECT_VERSION = 16;
+        CURRENT_PROJECT_VERSION = 17;
         GENERATE_INFOPLIST_FILE = NO;
         INFOPLIST_FILE = Proxmark5/Resources/Info.plist;
         IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1593,8 +1593,8 @@
         GCC_PREPROCESSOR_DEFINITIONS = "DEBUG=1";
         "DEVELOPMENT_TEAM" = "";
         "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion";
-        "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
         "CODE_SIGN_STYLE" = "Automatic";
+        "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
       };
       name = Debug;
     };
@@ -1603,7 +1603,7 @@
       buildSettings = {
         ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-        CURRENT_PROJECT_VERSION = 16;
+        CURRENT_PROJECT_VERSION = 17;
         GENERATE_INFOPLIST_FILE = NO;
         INFOPLIST_FILE = Proxmark5/Resources/Info.plist;
         IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1615,8 +1615,8 @@
         SUPPORTS_MACCATALYST = NO;
         "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion";
         "DEVELOPMENT_TEAM" = "";
-        "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
         "CODE_SIGN_STYLE" = "Automatic";
+        "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
       };
       name = Release;
     };

@@ -9,7 +9,7 @@ Tags can now be used, copied and put back with far less hand work, on the iPhone
 - **Write more kinds of tags.** Link, text, phone, email, map and Wi-Fi tags. iPhones ignore Wi-Fi tags; Android phones offer to join. Anyone who reads a Wi-Fi tag can see its password.
 - **Copy a 125 kHz fob.** An EM410x or HID Prox ID can be written to a T5577 blank, then read back to check. The app refuses while the original still answers, and fobs that hold more than their ID.
 - **Use the PM5 as a tag.** Type a link or text and a phone that touches the PM5 opens it, without a saved tag first. The PM5 uses a new random ID each time.
-- **Open files directly on the iPhone.** A firmware image, a module image or a tag export that arrives by AirDrop or from Files opens in the app and asks before anything is imported or selected.
+- **Open firmware directly on the iPhone.** A PM5 OS image or a module image that arrives by AirDrop or from Files opens in the app and asks before anything is selected. Tag exports keep their **Import** button in the Vault.
 - **Mac: write a stack of tags.** A CSV or TSV file becomes a batch: each row goes onto its own tag, with a backup, a check and a results list you can export.
 - **Mac: a tag library and more tools.** Keep reads and found IDs in a library, and open the automatic backups beside it. Measure the antenna, capture traffic between a reader and a card, and emulate a saved tag.
 - **Mac: the official Proxmark client.** Five read-only commands of the client built by the updater, with hidden tag identifiers. After Stop or an error the PM5 is reset to idle.
