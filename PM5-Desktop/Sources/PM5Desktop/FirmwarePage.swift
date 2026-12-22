@@ -35,6 +35,57 @@ struct FirmwarePage: View {
                 }
             }
         }
+        if !model.demo { officialFirmware }
+    }
+
+    private var officialFirmware: some View {
+        @Bindable var news = model.news
+        return WorkbenchSection(title: "Official firmware") {
+            Text("PM5 Desktop installs only firmware reviewed for these apps.")
+                .font(.callout).foregroundStyle(.secondary)
+            if model.checkout == nil {
+                Text("Trust a firmware folder to compare its reviewed version with GitHub.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if news.checkout == model.checkout {
+                if let report = news.report {
+                    if let latest = report.latestChange {
+                        let changes = report.changeCount == 1 ? "1 newer change" : "\(report.changeCount) newer changes"
+                        let date = latest.formatted(date: .abbreviated, time: .omitted)
+                        Text("\(changes) since this folder’s reviewed version, latest \(date).")
+                        Text("Official changes aren’t available to install until they’re reviewed for these apps.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Link("See What’s New", destination: report.comparisonURL)
+                    } else {
+                        Text("No newer official changes since this folder’s reviewed version.")
+                    }
+                    if let update = report.reviewedUpdate {
+                        Text("Newer reviewed firmware is available. Update your firmware folder to use it.")
+                        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: .gmt)
+                        let date = update.reviewed.formatted(style)
+                        Text("Reviewed \(date).").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let release = report.officialRelease {
+                        let date = release.published.formatted(date: .abbreviated, time: .omitted)
+                        Text("Newer official release: \(release.tag), published \(date).")
+                    }
+                }
+                if let checked = news.lastSuccessfulCheck {
+                    Text("Last successful check: \(checked.formatted(date: .abbreviated, time: .shortened)).")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("No successful check yet.").font(.caption).foregroundStyle(.secondary)
+                }
+                if news.failed {
+                    Text("Couldn’t check GitHub this time.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Toggle("Check GitHub once a day", isOn: $news.automatic)
+            Button("Check Now") { Task { await model.checkFirmwareNews() } }
+                .disabled(model.checkout == nil || news.checkout != model.checkout || news.isChecking)
+            if news.isChecking && news.checkout == model.checkout {
+                ProgressView("Checking GitHub…").controlSize(.small)
+            }
+        }
     }
 
     @ViewBuilder private func headline(_ status: BuildStatus) -> some View {

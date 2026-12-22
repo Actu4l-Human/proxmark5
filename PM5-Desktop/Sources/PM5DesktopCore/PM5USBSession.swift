@@ -10,13 +10,14 @@ public final class PM5USBSession {
     public enum State: Sendable { case disconnected, connecting, connected }
 
     public enum Tag: Equatable {
-        case typeA(ISO14443ATag), typeV(PM5TypeVTag), lf(PM5LFTag)
+        case typeA(ISO14443ATag), typeV(PM5TypeVTag), lf(PM5LFTag), other(PM5OtherCard)
 
         public var uid: String {
             switch self {
             case .typeA(let tag): return tag.uid
             case .typeV(let tag): return tag.uid
             case .lf(let tag): return tag.id
+            case .other(let card): return card.id
             }
         }
 
@@ -27,6 +28,7 @@ public final class PM5USBSession {
                 return classicSize == nil ? "ISO 14443-A" : "MIFARE Classic"
             case .typeV: return "ISO 15693 (NFC-V)"
             case .lf(let tag): return "\(tag.format.name) · 125 kHz"
+            case .other(let card): return card.family.name
             }
         }
 
@@ -38,7 +40,9 @@ public final class PM5USBSession {
         }
     }
 
-    private struct IncompleteWrite: LocalizedError {
+    /// A change to a tag that began and did not finish. It is reported even after a disconnect,
+    /// because the tag is left in that state whatever happens to the link.
+    struct IncompleteWrite: LocalizedError {
         let reason: Error
         var errorDescription: String? {
             "The write didn’t finish, so the tag may hold incomplete data. \(reason.localizedDescription) "
@@ -46,30 +50,44 @@ public final class PM5USBSession {
         }
     }
 
+    /// A lock that did not finish. The tag may be partly locked, and locking it again completes it.
+    struct IncompleteLock: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
     public struct Operation: Equatable, Sendable {
-        public fileprivate(set) var title: String
-        public fileprivate(set) var progress = ""
-        public fileprivate(set) var canStop: Bool
+        public internal(set) var title: String
+        public internal(set) var progress = ""
+        public internal(set) var canStop: Bool
     }
 
     public private(set) var state = State.disconnected
-    public private(set) var operation: Operation?
+    public internal(set) var operation: Operation?
     public private(set) var osVersion: String?
-    public private(set) var tag: Tag?
+    public internal(set) var tag: Tag?
+    /// What the last tag said about itself: model, lock state and factory signature where it has one.
+    public internal(set) var tagDetails: PM5TagDetails?
     /// The latest memory read. It stays available after the PM5 is disconnected.
-    public private(set) var capture: MemoryFile?
+    public internal(set) var capture: MemoryFile?
     /// Where the tag's memory was saved before the latest operation, if that was a write.
-    public private(set) var backup: URL?
-    public private(set) var problem: String?
-    public private(set) var notice: String?
+    public internal(set) var backup: URL?
+    public internal(set) var problem: String?
+    public internal(set) var notice: String?
+    public internal(set) var antennaSweep: PM5AntennaSweep?
+    public internal(set) var liveAntennaReading: LiveAntennaReading?
+    public internal(set) var trafficCapture: TrafficCapture?
+    public var loadedEmulatorImage: String? { verifiedEmulator?.name }
+    var verifiedEmulator: (name: String, tagType: UInt8)?
 
-    @ObservationIgnored private let backupFolder: URL
+    @ObservationIgnored let backupFolder: URL
+    @ObservationIgnored let tools = ToolState()
     @ObservationIgnored private var transport: PM5USBTransport?
     @ObservationIgnored private var decoder = PM5FrameDecoder()
-    @ObservationIgnored private var capabilities: PM5Capabilities?
+    @ObservationIgnored private(set) var capabilities: PM5Capabilities?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var stopRequested = false
-    @ObservationIgnored private var watching: PM5LFFormat?
+    @ObservationIgnored private(set) var stopRequested = false
+    @ObservationIgnored var watching: PM5LFFormat?
     @ObservationIgnored private var watchEnd: CheckedContinuation<Void, Never>?
     @ObservationIgnored private lazy var commands: PM5CommandSession = {
         let commands = PM5CommandSession { [weak self] data, completion in
@@ -79,13 +97,15 @@ public final class PM5USBSession {
             }
             transport.send(data, completion: completion)
         }
-        commands.onDesynchronized = { [weak self] in self?.end("The PM5 stopped answering. Reconnect it and try again.") }
+        commands.onDesynchronized = { [weak self] in
+            self?.endUnconfirmedRF("The PM5 stopped answering. Reconnect it and try again.")
+        }
         return commands
     }()
 
     public init(backupFolder: URL) { self.backupFolder = backupFolder }
 
-    private var io: PM5TagIO {
+    var io: PM5TagIO {
         PM5TagIO(request: { [unowned self] command, payload, _, timeout in
             try await request(command, payload: payload, timeout: timeout)
         }, progress: { [unowned self] in operation?.progress = $0 })
@@ -142,20 +162,29 @@ public final class PM5USBSession {
         tag = nil
         commands.reset()
         endWatch()
+        tools.wakeRadio()
+        tools.traceProcessing?.cancel()
+        verifiedEmulator = nil
         problem = reason
     }
 
     // MARK: - Tag operations
 
-    /// Looks for ISO 14443-A and ISO 15693 tags until one answers.
+    /// Looks for a tag until one answers: ISO 14443-A, ISO 15693, then the other card families this app can name.
     public func findTag() {
         run("Looking for a tag", canStop: true) { [self] in
             tag = nil
+            tagDetails = nil
             let deadline = ContinuousClock.now + .seconds(60)
             while !stopRequested, state == .connected {
                 if supports(PM5TypeA.reader), let found = try await io.probeA() { tag = .typeA(found); return }
                 if stopRequested { return }
                 if supports(PM5Command.hf15Command), let found = try await io.probeV() { tag = .typeV(found); return }
+                if stopRequested { return }
+                for family in PM5OtherCard.Family.allCases where supports(family.command) {
+                    if let card = try await io.probe(family) { tag = .other(card); return }
+                    if stopRequested { return }
+                }
                 guard ContinuousClock.now < deadline else {
                     throw PM5FeatureError.invalidResponse("No tag found in 60 seconds. Place it flat on the PM5 and try again.")
                 }
@@ -171,6 +200,7 @@ public final class PM5USBSession {
                 throw PM5FeatureError.invalidResponse("This firmware can’t read \(format.name) tags.")
             }
             tag = nil
+            tagDetails = nil
             watching = format
             defer { watching = nil }
             try await sendControl(format.command)
@@ -184,6 +214,7 @@ public final class PM5USBSession {
     public func readMemory() {
         guard let tag, tag.isType2 || tag.isTypeV else { return }
         run("Reading the tag") { [self] in
+            tagDetails = nil
             if tag.isType2 {
                 let selected = try await io.selectType2()
                 self.tag = .typeA(selected)
@@ -202,6 +233,7 @@ public final class PM5USBSession {
                 throw PM5FeatureError.invalidResponse("No MIFARE Classic card found")
             }
             tag = .typeA(card)
+            tagDetails = nil
             capture = MemoryFile(try await io.readClassic(card, size: size, key: key, keyType: keyType))
         }
     }
@@ -221,6 +253,33 @@ public final class PM5USBSession {
             notice = "Written and verified."
             // The write is already verified, so a tag lifted now is not a problem.
             capture = (try? await io.readType2(selected)).map { MemoryFile($0) }
+            tagDetails = try? await io.details(of: selected)
+        }
+    }
+
+    /// Puts a saved copy back on the tag with this UID. Its memory is saved on this Mac first.
+    /// `fromUID` is the tag the copy was read from: a single saved page may only go back to that tag.
+    public func restore(_ saved: PM5Type2Saved, fromUID: String, toTag uid: String) {
+        run("Writing the saved copy") { [self] in
+            let selected = try await io.selectType2()
+            guard selected.uid == uid else {
+                throw PM5FeatureError.invalidResponse("A different tag is on the PM5 now, so nothing was written. Find the tag again.")
+            }
+            if case .page = saved, !PM5Type2Saved.isSameTag(fromUID, uid) {
+                throw PM5FeatureError.invalidResponse("A single saved page can only go back to the tag it came from.")
+            }
+            do {
+                if try await io.restore(saved, to: selected, backup: { self.backup = try MemoryFile($0).save(in: self.backupFolder) }) == .unchanged {
+                    notice = "The tag already holds this copy. Nothing was written."
+                } else {
+                    notice = "The copy is back on the tag, and it was read back to check."
+                }
+            } catch {
+                throw backup == nil ? error : IncompleteWrite(reason: error)
+            }
+            // The write is already verified, so a tag lifted now is not a problem.
+            capture = (try? await io.readType2(selected)).map { MemoryFile($0) }
+            tagDetails = try? await io.details(of: selected)
         }
     }
 
@@ -230,18 +289,22 @@ public final class PM5USBSession {
         operation?.canStop = false
         operation?.title = "Stopping"
         endWatch()
+        tools.wakeRadio()
     }
 
-    private func run(_ title: String, canStop: Bool = false, _ work: @escaping () async throws -> Void) {
+    func run(_ title: String, canStop: Bool = false, usesLoadedEmulator: Bool = false, _ work: @escaping () async throws -> Void) {
         guard state == .connected, operation == nil else { return }
         problem = nil
         notice = nil
         backup = nil
+        if !usesLoadedEmulator { verifiedEmulator = nil }
         stopRequested = false
         operation = Operation(title: title, canStop: canStop)
         task = Task {
             do { try await work() }
-            catch { if state == .connected || error is IncompleteWrite { problem = error.localizedDescription } }
+            catch { if state == .connected || error is IncompleteWrite || error is IncompleteLock {
+                problem = error.localizedDescription
+            } }
             if state == .connected { try? await sendControl(PM5Command.hfDropField) }
             operation = nil
             task = nil
@@ -250,9 +313,9 @@ public final class PM5USBSession {
 
     // MARK: - Commands
 
-    private func supports(_ command: UInt16) -> Bool { capabilities?.supports(command) == true }
+    func supports(_ command: UInt16) -> Bool { capabilities?.supports(command) == true }
 
-    private func request(_ command: UInt16, payload: Data = Data(), timeout: TimeInterval = 12,
+    func request(_ command: UInt16, payload: Data = Data(), timeout: TimeInterval = 12,
                          matches: @escaping (PM5Reply) -> Bool = { _ in true }) async throws -> PM5Reply {
         if let capabilities, !capabilities.supports(command) {
             throw PM5FeatureError.invalidResponse("This PM5’s firmware doesn’t include that feature.")
@@ -261,16 +324,27 @@ public final class PM5USBSession {
     }
 
     /// Break and field-off have no reply, so a fresh ping proves the PM5 processed them and is idle.
-    private func turnFieldOff() async throws {
+    func turnFieldOff() async throws {
         try await sendControl(PM5Command.breakLoop)
         try await sendControl(PM5Command.hfDropField)
         let challenge = Data(UUID().uuidString.utf8)
         try await request(PM5Wire.Command.ping, payload: challenge) { $0.payload == challenge }.requireSuccess("Ping")
     }
 
-    private func sendControl(_ command: UInt16) async throws {
+    func endUnconfirmedRF(_ reason: String) {
+        // These controls don't need a synchronized reply stream. The serial transport
+        // drains queued writes before closing, so try to switch off even on timeout.
+        if let transport {
+            for command in [PM5Command.breakLoop, PM5Command.hfDropField] {
+                if let frame = try? PM5Wire.request(command: command) { transport.send(frame) { _ in } }
+            }
+        }
+        end(reason)
+    }
+
+    func sendControl(_ command: UInt16, payload: Data = Data()) async throws {
         guard let transport else { throw PM5CommandSession.SessionError.disconnected }
-        let frame = try PM5Wire.request(command: command)
+        let frame = try PM5Wire.request(command: command, payload: payload)
         try await withCheckedThrowingContinuation { (sent: CheckedContinuation<Void, Error>) in
             transport.send(frame) { sent.resume(with: $0) }
         }
@@ -278,6 +352,7 @@ public final class PM5USBSession {
 
     private func receive(_ bytes: Data) {
         for reply in decoder.append(bytes) where !commands.receive(reply) {
+            if receiveToolReply(reply, pendingCommand: commands.pendingCommand) { continue }
             guard let watching else { continue }
             if let text = reply.debugText, let found = PM5LFTagParser.tag(text, format: watching) { tag = .lf(found) }
             // The PM5 ends its own monitor when its button is pressed.

@@ -1,6 +1,18 @@
 import XCTest
 @testable import PM5Wire
 final class PM5LogRedactorTests: XCTestCase {
+    func testClientOutputIdentifiersAreRedacted() {
+        for (line, expected) in [
+            ("UID(4): ab cd ef 12", "UID(4): [REDACTED]"),
+            ("UID(7): 04 A1 B2 C3 D4 E5 80", "UID(7): [REDACTED]"),
+            ("UID: 04A1B2C3D4E580", "UID: [REDACTED]"),
+            ("EM410x ID 0F0368568B", "EM410x ID [REDACTED]"),
+            ("ATQA: 00 44  SAK: 00", "ATQA: 00 44  SAK: 00")
+        ] {
+            XCTAssertEqual(PM5LogRedactor.sanitize(line), expected)
+        }
+    }
+
     func testRedactsPrivateIdentifiers() {
         let original = "UID 04AABBCCDDEEFF ATQA 0044 | EM410x tag 1122334455 | address 58:2A:BD:34:F1:82 | 192.168.1.7:18888"
         let clean = PM5LogRedactor.sanitize(original)

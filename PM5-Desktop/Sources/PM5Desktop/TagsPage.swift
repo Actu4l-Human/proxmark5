@@ -1,4 +1,3 @@
-import AppKit
 import PM5DesktopCore
 import PM5Wire
 import SwiftUI
@@ -9,59 +8,73 @@ struct TagsPage: View {
     @State private var format = PM5LFFormat.em410x
     @State private var key = ""
     @State private var keyType = PM5MifareClassic.KeyType.a
-    @State private var isWriting = false
+    @State private var sheet: Sheet?
     @State private var export = TextReport(text: "")
     @State private var isSaving = false
+
+    private enum Sheet: Identifiable {
+        case write, lock, copy, restore
+        var id: Self { self }
+    }
 
     private var session: PM5USBSession { model.session }
     private var isIdle: Bool { session.state == .connected && session.operation == nil }
 
     var body: some View {
-        WorkbenchSection {
-            connection
-            if let notice = session.notice {
-                Label { Text(notice) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+        Group {
+            ConnectionSection(model: model, purpose: "Find, read and write tags over USB.")
+            if let copy = model.restoreRequest { restoreCard(copy) }
+            if session.state == .connected {
+                find
+                if let tag = session.tag { details(tag) }
             }
-            if let problem = session.problem {
-                Caution(problem)
-                if let backup = session.backup { showBackup(backup) }
-            }
+            if let capture = session.capture { memory(capture) }
+            librarySave
+            LibraryFeedback(library: model.library)
         }
-        if session.state == .connected {
-            find
-            if let tag = session.tag { details(tag) }
-        }
-        if let capture = session.capture { memory(capture) }
-    }
-
-    // MARK: - Connection
-
-    @ViewBuilder private var connection: some View {
-        switch session.state {
-        case .connected:
-            Headline(title: "PM5 connected", detail: connectedDetail) {
-                Button("Disconnect") { model.disconnect() }.disabled(session.operation?.canStop == false)
-            }
-        case .connecting:
-            HStack { ProgressView().controlSize(.small); Text("Connecting…").font(.headline) }
-        case .disconnected:
-            Headline(title: model.ports.isEmpty ? "No PM5 connected" : "Use your PM5 from this Mac",
-                     detail: model.ports.isEmpty ? "Plug it into this Mac with the USB port next to its button."
-                        : "Find, read and write tags over USB. Disconnect the iPhone app from this PM5 first.") {
-                if model.ports.count > 1 {
-                    Picker("PM5", selection: $model.port) {
-                        Text("Choose a PM5").tag(nil as USBPort?)
-                        ForEach(model.ports, id: \.self) { Text($0.rawValue.replacingOccurrences(of: "/dev/cu.", with: "")).tag(Optional($0)) }
+        .sheet(item: $sheet) { kind in
+            if let tag = session.tag {
+                switch kind {
+                case .write: WriteSheet(uid: tag.uid) { session.write($0, toTag: tag.uid) }
+                case .lock: LockSheet(uid: tag.uid) { session.lockForGood(tag.uid) }
+                case .copy:
+                    if case .lf(let fob) = tag { CopyFobSheet(fob: fob) { session.copyFob(fob) } }
+                case .restore:
+                    if let copy = model.restoreRequest {
+                        RestoreSheet(copy: copy, uid: tag.uid) {
+                            model.restoreRequest = nil
+                            session.restore(.init(family: copy.family, bytes: copy.bytes, notes: copy.notes)!,
+                                            fromUID: copy.uid, toTag: tag.uid)
+                        }
                     }
-                    .labelsHidden().frame(maxWidth: 200)
                 }
-                Button("Connect") { model.connect() }.buttonStyle(.borderedProminent).disabled(!model.canConnect)
             }
         }
     }
 
-    private var connectedDetail: String {
-        PM5Capabilities.line("OS", in: session.osVersion ?? "").map { "OS \($0.firmwareVersion)" } ?? "Ready to find tags"
+    /// A copy chosen in the Library: find the tag it goes on, then confirm.
+    private func restoreCard(_ copy: MemoryFile) -> some View {
+        WorkbenchSection(title: "Write a saved copy to a tag") {
+            DashboardFact(title: "Copy", value: "\(copy.name) · \(copy.createdAt.formatted(date: .abbreviated, time: .shortened))")
+            if let records = copy.records { RecordList(records: records) }
+            if let tag = session.tag, tag.isType2, isIdle {
+                // One saved page belongs to one tag: it would overwrite a page of another tag's message.
+                let isSinglePage = PM5Type2Saved(family: copy.family, bytes: copy.bytes, notes: copy.notes).map { if case .page = $0 { true } else { false } } ?? false
+                HStack {
+                    Button("Write to This Tag…") { sheet = .restore }.buttonStyle(.borderedProminent)
+                        .disabled(isSinglePage && !PM5Type2Saved.isSameTag(copy.uid, tag.uid))
+                    Button("Find Another Tag") { model.findTag() }
+                }
+                Text("UID \(tag.uid)").font(.callout.monospaced()).foregroundStyle(.secondary)
+                if isSinglePage && !PM5Type2Saved.isSameTag(copy.uid, tag.uid) {
+                    Caution("This copy is a single page, so it can only go back to the tag it was read from.")
+                }
+            } else {
+                Text("Place the tag on the PM5, then find it. The copy’s content goes on it; the tag keeps its own UID.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Button("Cancel") { model.cancelRestore() }
+        }
     }
 
     // MARK: - Find
@@ -69,20 +82,13 @@ struct TagsPage: View {
     private var find: some View {
         WorkbenchSection(title: "Find a tag") {
             if let operation = session.operation {
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(operation.title + "…")
-                        if !operation.progress.isEmpty { Text(operation.progress).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    Spacer()
-                    if operation.canStop { Button("Stop") { session.stop() }.keyboardShortcut(.cancelAction) }
-                }
+                OperationRow(operation: operation) { session.stop() }
             } else {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("NFC tags and cards")
-                        Text("13.56 MHz: NTAG, Ultralight, MIFARE Classic, ISO 15693").font(.caption).foregroundStyle(.secondary)
+                        Text("13.56 MHz: NTAG, Ultralight, MIFARE, DESFire, bank and transit cards, ISO 15693")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Find Tag") { model.findTag() }.buttonStyle(.borderedProminent)
@@ -106,36 +112,72 @@ struct TagsPage: View {
 
     private func details(_ tag: PM5USBSession.Tag) -> some View {
         WorkbenchSection(title: tag.kind) {
-            DashboardFact(title: tag.isLF ? "ID" : "UID", value: tag.uid, monospaced: true)
+            if case .other(let card) = tag {
+                DashboardFact(title: "ID", value: card.id, monospaced: true)
+                Text(card.family.note).font(.callout).foregroundStyle(.secondary)
+            } else {
+                DashboardFact(title: tag.isLF ? "ID" : "UID", value: tag.uid, monospaced: true)
+            }
             if case .lf(let found) = tag, let detail = found.detail { DashboardFact(title: "Decoded", value: detail) }
             if case .typeA(let found) = tag { DashboardFact(title: "ATQA · SAK", value: "\(found.atqa) · \(found.sak)", monospaced: true) }
-            if tag.classicSize != nil {
-                HStack {
-                    Picker("Key type", selection: $keyType) {
-                        Text("Key A").tag(PM5MifareClassic.KeyType.a)
-                        Text("Key B").tag(PM5MifareClassic.KeyType.b)
+            if let details = session.tagDetails, tag.isType2 || tag.isTypeV {
+                ForEach(details.facts) { fact in
+                    if fact.title == "Genuine NXP chip", details.hasValidSignature == false {
+                        Caution("\(fact.title): \(fact.value)")
+                    } else {
+                        DashboardFact(title: fact.title, value: fact.value)
                     }
-                    .labelsHidden().fixedSize()
-                    SecureField("Key (12 hex digits)", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
-                    Button("Read Card") {
-                        if let bytes = try? PM5Hex.decode(key) { session.readClassic(key: bytes, keyType: keyType) }
-                        key = ""
-                    }
-                    .disabled(!isIdle || key.count != 12 || !key.allSatisfy(\.isHexDigit))
                 }
-                Text("Reads the sectors this key opens. It doesn’t search for unknown keys, and the key isn’t saved.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else if tag.isType2 || tag.isTypeV {
-                HStack {
-                    Button("Read Memory") { session.readMemory() }.buttonStyle(.borderedProminent)
-                    if tag.isType2 { Button("Write Link or Text…") { isWriting = true } }
-                }
-                .disabled(!isIdle)
-            } else if !tag.isLF {
-                Text("This app can’t read this tag’s memory.").font(.callout).foregroundStyle(.secondary)
             }
+            if tag.isType2, session.tagDetails == nil, isIdle {
+                Button("Read Model and Lock State") { session.readDetails() }
+            }
+            actions(tag)
         }
-        .sheet(isPresented: $isWriting) { WriteSheet(uid: tag.uid) { session.write($0, toTag: tag.uid) } }
+    }
+
+    @ViewBuilder private func actions(_ tag: PM5USBSession.Tag) -> some View {
+        if tag.classicSize != nil {
+            HStack {
+                Picker("Key type", selection: $keyType) {
+                    Text("Key A").tag(PM5MifareClassic.KeyType.a)
+                    Text("Key B").tag(PM5MifareClassic.KeyType.b)
+                }
+                .labelsHidden().fixedSize()
+                SecureField("Key (12 hex digits)", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
+                Button("Read Card") {
+                    if let bytes = try? PM5Hex.decode(key) { session.readClassic(key: bytes, keyType: keyType) }
+                    key = ""
+                }
+                .disabled(!isIdle || key.count != 12 || !key.allSatisfy(\.isHexDigit))
+            }
+            Text("Reads the sectors this key opens. It doesn’t search for unknown keys, and the key isn’t saved.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if tag.isType2 {
+            HStack {
+                Button("Read Memory") { session.readMemory() }.buttonStyle(.borderedProminent)
+                Button("Write to Tag…") { sheet = .write }
+                Button("Lock for Good…") { sheet = .lock }
+                    .disabled(session.tagDetails?.writing != .open && session.tagDetails?.writing != .partlyLocked)
+                    .help(session.tagDetails?.writing == .partlyLocked
+                          ? "This tag is only partly locked. Locking it again is safe and completes it."
+                          : "Makes this tag read-only for good. Nobody can undo this.")
+            }
+            .disabled(!isIdle)
+        } else if tag.isTypeV {
+            Button("Read Memory") { session.readMemory() }.buttonStyle(.borderedProminent).disabled(!isIdle)
+        } else if case .lf(let fob) = tag {
+            if PM5LFCopy.supports(fob) {
+                Button("Copy to a Blank…") { sheet = .copy }.disabled(!isIdle)
+            } else {
+                Text(fob.detail == "Holds more data than this ID"
+                     ? "This fob holds more than its ID, so this app can’t copy it."
+                     : "This app can copy only EM410x and HID Prox fobs.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        } else if !tag.isOther {
+            Text("This app can’t read this tag’s memory.").font(.callout).foregroundStyle(.secondary)
+        }
     }
 
     // MARK: - Memory
@@ -158,7 +200,7 @@ struct TagsPage: View {
                     } catch { model.fail("Couldn’t save this read", error) }
                 }
                 .help("The iPhone app can import this file")
-                if session.problem == nil, let backup = session.backup { showBackup(backup) }
+                if session.problem == nil, let backup = session.backup { BackupButton(url: backup) }
             }
         }
         .fileExporter(isPresented: $isSaving, document: export, contentType: .json, defaultFilename: capture.name) {
@@ -166,9 +208,22 @@ struct TagsPage: View {
         }
     }
 
-    private func showBackup(_ backup: URL) -> some View {
-        Button("Show Backup in Finder") { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
-            .help("The tag’s memory before the last write")
+    private var librarySave: some View {
+        let tag = session.state == .connected ? session.tag : nil
+        return Group {
+            if let capture = session.capture, let tag {
+                Menu("Save to Library") {
+                    Button("Save Last Read") { model.library.save(capture) }
+                    Button("Save Found Tag ID") { model.saveTagToLibrary(tag) }
+                }
+                .fixedSize()
+            } else if let capture = session.capture {
+                Button("Save to Library") { model.library.save(capture) }
+            } else if let tag {
+                Button("Save to Library") { model.saveTagToLibrary(tag) }
+            }
+        }
+        .disabled(model.library.isLoading)
     }
 
     private func compare(_ capture: MemoryFile, as slot: DesktopModel.MemorySlot) {
@@ -177,49 +232,9 @@ struct TagsPage: View {
     }
 }
 
-private struct WriteSheet: View {
-    let uid: String
-    let write: (PM5NDEFContent) -> Void
-    @State private var isLink = true
-    @State private var value = ""
-    @State private var authorized = false
-    @Environment(\.dismiss) private var dismiss
-
-    private var trimmed: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var needsScheme: Bool { isLink && !trimmed.isEmpty && URL(string: trimmed)?.scheme == nil }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Write to this tag").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text("UID \(uid)").font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-            Picker("Content", selection: $isLink) {
-                Text("Link").tag(true)
-                Text("Text").tag(false)
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            TextField(isLink ? "https://example.com" : "Text", text: $value, axis: isLink ? .horizontal : .vertical)
-                .textFieldStyle(.roundedBorder).lineLimit(isLink ? 1...1 : 3...6)
-            if needsScheme { Caution("Start the link with https:// or another scheme so phones can open it.") }
-            Text("This replaces the link or text on the tag. Its current memory is saved on this Mac first, and the result is read back. "
-                 + "Works with NTAG213, 215 and 216.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Toggle("This is my tag, or I have permission to change it", isOn: $authorized)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Write Tag") {
-                    write(isLink ? .uri(trimmed) : .text(value))
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!authorized || trimmed.isEmpty || needsScheme || value.utf8.count > 2_048)
-            }
-        }
-        .padding(22)
-        .frame(width: 440)
-    }
+private extension PM5USBSession.Tag {
+    var isLF: Bool { if case .lf = self { return true } else { return false } }
+    var isOther: Bool { if case .other = self { return true } else { return false } }
 }
 
 /// The links and text on a tag, as a phone would see them.
@@ -234,14 +249,12 @@ struct RecordList: View {
                 Label {
                     Text(record.value.displayText).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: record.type == "U" ? "link" : record.type == "T" ? "text.alignleft" : "square.stack.3d.up")
-                        .accessibilityLabel(record.type == "U" ? "Link" : record.type == "T" ? "Text" : "Record \(record.type)")
+                    Image(systemName: record.type == "U" ? "link" : record.type == "T" ? "text.alignleft"
+                        : record.type == PM5NDEF.wifiType ? "wifi" : "square.stack.3d.up")
+                        .accessibilityLabel(record.type == "U" ? "Link" : record.type == "T" ? "Text"
+                            : record.type == PM5NDEF.wifiType ? "Wi-Fi" : "Record \(record.type)")
                 }
             }
         }
     }
-}
-
-private extension PM5USBSession.Tag {
-    var isLF: Bool { if case .lf = self { return true } else { return false } }
 }

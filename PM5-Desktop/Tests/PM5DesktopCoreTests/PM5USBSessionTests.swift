@@ -32,6 +32,50 @@ final class PM5USBSessionTests: XCTestCase {
         XCTAssertNotNil(session.osVersion)
     }
 
+    func testStopBeforeAFobCopyWritesNothing() async throws {
+        let (session, device) = await connected([.ntag215])
+        let fob = try XCTUnwrap(PM5LFTagParser.tag("EM TAG ID: 0F0368568B - (00086_104_06837771)", format: .em410x))
+        session.copyFob(fob)
+        // The first read is the check that the original is gone. Stop it while it runs.
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertTrue(session.operation?.canStop == true)
+        session.stop()
+        try await finish(session)
+        XCTAssertTrue(device.lfClones.isEmpty, "Stop during the first read must not go on to write the blank")
+        XCTAssertEqual(session.problem, "Stopped. Nothing was written to the blank.")
+        XCTAssertNil(session.notice)
+        XCTAssertEqual(device.commands.last, PM5Command.hfDropField)
+    }
+
+    func testALockCutOffByAnUnpluggedCableKeepsItsWarning() async throws {
+        let (session, device) = await connected([.ntag215])
+        session.findTag()
+        try await finish(session)
+        let uid = try XCTUnwrap(session.tag?.uid)
+        device.unplugsDuringWrite = true
+        session.lockForGood(uid)
+        try await finish(session)
+        XCTAssertEqual(session.state, .disconnected)
+        XCTAssertTrue(session.problem?.contains("partly locked") == true, session.problem ?? "no problem")
+        XCTAssertTrue(session.problem?.contains("Locking it again is safe") == true, session.problem ?? "no problem")
+    }
+
+    func testASingleSavedPageStaysOnItsOwnTag() async throws {
+        let (session, _) = await connected([.ntag215])
+        session.findTag()
+        try await finish(session)
+        let uid = try XCTUnwrap(session.tag?.uid)
+        let page = Data([1, 2, 3, 4])
+        session.restore(.page(10, page), fromUID: "04112233445566", toTag: uid)
+        try await finish(session)
+        XCTAssertTrue(session.problem?.contains("only go back to the tag it came from") == true, session.problem ?? "no problem")
+        XCTAssertNil(session.backup)
+        session.restore(.page(10, page), fromUID: uid, toTag: uid)
+        try await finish(session)
+        XCTAssertNil(session.problem)
+        XCTAssertEqual(try PM5Hex.decode(uid).count, 7, "The page went to its own tag")
+    }
+
     func testASwappedTagIsNeverWritten() async throws {
         let (session, device) = await connected([.ntag215])
         let original = device.ntag

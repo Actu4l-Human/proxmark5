@@ -117,16 +117,20 @@ struct PM5CurrentWiFiButton: View {
 @MainActor
 struct RootView: View {
     @ObservedObject var model: PM5ViewModel
+    let incoming: PM5IncomingFiles
     @Environment(\.scenePhase) private var scenePhase
     private enum Tab { case device, scan, memory, advanced, vault }
     @State private var selectedTab = Tab.device
     @State private var deviceRoot = UUID()
+    @State private var vaultRoot = UUID()
+    @State private var firmwareDestination: PM5IncomingFile.Kind?
 
     private func page<Content: View>(_ tab: Tab, title: String, @ViewBuilder content: () -> Content) -> some View {
         // Reserve a separate row: a stack-level inset can cover the native Back
         // button, while an inset on the root content disappears on a push.
         VStack(spacing: 0) {
             PM5SessionStatusView(model: model, showsDeviceShortcut: tab != .device) {
+                firmwareDestination = nil
                 deviceRoot = UUID()
                 selectedTab = .device
             }
@@ -157,8 +161,11 @@ struct RootView: View {
     }
 
     private var workspace: some View {
-        TabView(selection: $selectedTab) {
-            page(.device, title: "Proxmark5") { PM5DeviceView(model: model) }
+        let active = scenePhase == .active
+        let offeredFile = model.offeredIncomingFile(in: incoming, active: active)
+        let incomingFailure = offeredFile == nil ? model.incomingFileFailure(in: incoming, active: active) : nil
+        return TabView(selection: $selectedTab) {
+            page(.device, title: "Proxmark5") { PM5DeviceView(model: model, firmwareDestination: firmwareDestination) }
                 .id(deviceRoot)
                 .tabItem { Label("Device", systemImage: "antenna.radiowaves.left.and.right") }
             page(.scan, title: "Scan") { PM5ScanView(model: model) }
@@ -168,7 +175,22 @@ struct RootView: View {
             page(.advanced, title: "Advanced") { PM5AdvancedView(model: model) }
                 .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
             page(.vault, title: "Vault") { PM5VaultView(model: model) }
+                .id(vaultRoot)
                 .tabItem { Label("Vault", systemImage: "archivebox") }
+        }
+        .sheet(item: Binding(
+            get: { offeredFile },
+            set: { _ in }
+        )) { file in
+            if !model.appLock.isLocked && scenePhase == .active {
+                PM5IncomingFileSheet(file: file, confirm: { confirmIncomingFile(file) }, cancel: { incoming.cancel(file) })
+                .interactiveDismissDisabled()
+            }
+        }
+        .onChange(of: incomingFailure, initial: true) { _, _ in
+            if let failure = model.takeIncomingFileFailure(in: incoming, active: scenePhase == .active) {
+                model.errorText = failure.message
+            }
         }
         .alert("PM5 Companion", isPresented: Binding(
             get: { model.isPresentingError },
@@ -186,6 +208,85 @@ struct RootView: View {
             Button("OK", role: .cancel) { model.isPresentingError = false }
         } message: {
             Text(model.errorText ?? "Unexpected error")
+        }
+    }
+
+    private func confirmIncomingFile(_ file: PM5IncomingFile) {
+        Task {
+            guard let kind = await model.confirmIncomingFile(file, in: incoming, active: scenePhase == .active) else { return }
+            switch kind {
+            case .operatingSystem, .module:
+                firmwareDestination = kind
+                deviceRoot = UUID()
+                selectedTab = .device
+            case .binary, .json:
+                vaultRoot = UUID()
+                selectedTab = .vault
+            }
+        }
+    }
+}
+
+/// A fob chosen for copying. The fob type itself has no identity of its own.
+private struct FobToCopy: Identifiable {
+    let fob: PM5LFTag
+    var id: String { fob.format.rawValue + ":" + fob.id }
+}
+
+/// Copying a fob: what happens, in steps, with a consent that starts off.
+private struct PM5FobCopySheet: View {
+    @ObservedObject var model: PM5ViewModel
+    let fob: PM5LFTag
+    @Environment(\.dismiss) private var dismiss
+    @State private var isAuthorized = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    LabeledContent("\(fob.format.name) ID", value: fob.id)
+                        .monospacedDigit()
+                    if let detail = fob.detail { LabeledContent("Decoded", value: detail) }
+                    PM5WarningText("The blank’s old content is overwritten and can’t be saved first.")
+                    Text("1. Take the original away from the PM5.\n2. Put a T5577 there, the rewritable kind sold for fob copies.")
+                    Text("Companion checks that the original is gone, writes the ID, then reads the blank back.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("The blank is on the PM5, and this is my fob or I have permission to copy it", isOn: $isAuthorized)
+                    Button("Copy to Blank", role: .destructive) {
+                        model.copyLFTag(fob)
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!isAuthorized || !model.canUseRF || model.isBusy)
+                }
+                .padding()
+            }
+            .navigationTitle("Copy this fob to a blank")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}
+
+private struct PM5IncomingFileSheet: View {
+    let file: PM5IncomingFile
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                LabeledContent("Name", value: file.name)
+                LabeledContent("Kind", value: file.kind.title)
+                LabeledContent("Size", value: file.size.formatted(.byteCount(style: .file)))
+                Text(file.kind.explanation)
+            }
+            .navigationTitle("Open File")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel, action: cancel) }
+                ToolbarItem(placement: .confirmationAction) { Button(file.kind.action, action: confirm) }
+            }
         }
     }
 }
@@ -241,6 +342,7 @@ struct PM5BusyLine: View {
 @MainActor
 struct PM5DeviceView: View {
     @ObservedObject var model: PM5ViewModel
+    var firmwareDestination: PM5IncomingFile.Kind?
     @AppStorage("PM5WiFiHost") private var wifiHost = ""
     @AppStorage("PM5WiFiPort") private var wifiPort = "18888"
     @State private var setupSSID = ""
@@ -251,6 +353,14 @@ struct PM5DeviceView: View {
     @State private var showingLogShare = false
     @State private var shareText = ""
     var body: some View {
+        ScrollViewReader { scroll in
+            devicePage.onAppear {
+                if let firmwareDestination { scroll.scrollTo(firmwareDestination, anchor: .top) }
+            }
+        }
+    }
+
+    private var devicePage: some View {
         PM5Page {
             PM5Card(title: "Wireless connection") {
                 if model.isReconnectPending {
@@ -503,8 +613,8 @@ struct PM5DeviceView: View {
                 PM5BWMSettingsView(model: model)
             }
 
-            PM5FirmwareUpdateView(model: model)
-            PM5OSUpdateView(model: model)
+            PM5FirmwareUpdateView(model: model).id(PM5IncomingFile.Kind.module)
+            PM5OSUpdateView(model: model).id(PM5IncomingFile.Kind.operatingSystem)
 
             PM5Card(title: "Diagnostics") {
                 Button { model.readStatus() } label: {
@@ -621,6 +731,8 @@ struct PM5FirmwareUpdateView: View {
 struct PM5ScanView: View {
     @ObservedObject var model: PM5ViewModel
     @State private var format: PM5LFFormat = .em410x
+    @State private var fobToCopy: FobToCopy?
+    @Environment(\.scenePhase) private var scenePhase
     private var available: Bool { model.canUseRF && !model.isBusy }
 
     var body: some View {
@@ -636,6 +748,8 @@ struct PM5ScanView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }.buttonStyle(.borderedProminent).disabled(!available)
                 }
+                Text("Looks for ISO 14443-A and B, ISO 15693, ST25TB or SRx, FeliCa, and iCLASS or PicoPass, if supported by your PM5.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Button { model.scanISO14443A() } label: {
                     Label("Identify ISO 14443-A", systemImage: "waveform.path")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -650,6 +764,7 @@ struct PM5ScanView: View {
                     Text(tag.uid).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
                     Text("ATQA \(tag.atqa) · SAK \(tag.sak) · ATS \(tag.ats)")
                         .font(.caption2).foregroundStyle(.secondary)
+                    tagFacts(model.lastTagDetails)
                     Button("Save HF-A UID to vault") { model.saveLastTag() }.buttonStyle(.bordered)
                         .disabled(model.isVaultBusy || model.tagVaultError != nil)
                 }
@@ -657,8 +772,15 @@ struct PM5ScanView: View {
                     Divider()
                     Text("ISO 15693").font(.caption).foregroundStyle(.secondary)
                     Text(tag.uid).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
+                    tagFacts(model.lastTypeVDetails)
                     Button("Save NFC-V UID to vault") { model.saveLastTypeV() }.buttonStyle(.bordered)
                         .disabled(model.isVaultBusy || model.tagVaultError != nil)
+                }
+                if let card = model.lastOtherCard {
+                    Divider()
+                    Text(card.family.name).font(.caption).foregroundStyle(.secondary)
+                    Text(card.id).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
+                    Text(card.family.note).font(.caption).foregroundStyle(.secondary)
                 }
             }
             PM5Card(title: "Low frequency · 125 kHz") {
@@ -683,8 +805,19 @@ struct PM5ScanView: View {
                     Text(tag.format.label).font(.caption).foregroundStyle(.secondary)
                     Text(tag.id).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
                     if let detail = tag.detail { Text(detail).font(.subheadline) }
+                    if PM5LFCopy.supports(tag) {
+                        Button("Copy to a Blank…", systemImage: "doc.on.doc") { fobToCopy = FobToCopy(fob: tag) }
+                            .buttonStyle(.bordered).disabled(!available)
+                    } else {
+                        PM5WarningText(tag.detail == "Holds more data than this ID"
+                            ? "This fob holds more than its ID, so it can’t be copied here."
+                            : "Only EM410x and HID Prox fobs can be copied to a blank.")
+                    }
                     Button("Save LF ID to vault") { model.saveLastLF() }
                         .disabled(model.isVaultBusy || model.tagVaultError != nil)
+                    if let notice = model.tagWriteNotice {
+                        Label(notice, systemImage: "checkmark.circle").font(.caption)
+                    }
                 }
             }
             PM5BusyLine(model: model)
@@ -692,5 +825,20 @@ struct PM5ScanView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .sensoryFeedback(.success, trigger: model.tagFoundCount)
+        .sheet(item: $fobToCopy) { PM5FobCopySheet(model: model, fob: $0.fob) }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { fobToCopy = nil } }
+    }
+
+    @ViewBuilder
+    private func tagFacts(_ details: PM5TagDetails?) -> some View {
+        if let details {
+            ForEach(details.facts) { fact in
+                if details.hasValidSignature == false && fact.id == "Genuine NXP chip" {
+                    PM5WarningText(fact.value)
+                } else {
+                    Text("\(fact.title): \(fact.value)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

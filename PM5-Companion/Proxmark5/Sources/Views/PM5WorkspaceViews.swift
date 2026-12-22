@@ -13,9 +13,15 @@ struct PM5MemoryView: View {
     @State private var typeVBytes = "00000000"
     @State private var showWriteConfirm = false
     @State private var writingV = false
-    @State private var writeURL = true
-    @State private var ndefValue = ""
-    @State private var confirmingNDEF = false
+    @State private var draft = PM5TagDraft()
+    @State private var confirmation: Confirmation?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct Confirmation: Identifiable {
+        let id = UUID()
+        let target: PM5ViewModel.Type2Target
+        let content: PM5NDEFContent?
+    }
     private var type2InputValid: Bool {
         (4...225).contains(Int(type2Page) ?? -1) && type2Bytes.count == 8 && type2Bytes.allSatisfy(\.isHexDigit)
     }
@@ -89,71 +95,53 @@ struct PM5MemoryView: View {
                 }
             }
 
-            PM5Card(title: "Guarded user-memory writes") {
-                PM5WarningText("Writes can permanently alter a tag. Check the tag family, page/block number and exact bytes.")
+            PM5Card(title: "Write a tag") {
+                Text("Place one NTAG213, NTAG215 or NTAG216 on the PM5. Keep it in place while you check, write or lock it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                PM5TagFormView(draft: $draft)
+                    .disabled(!available)
                 Toggle("I own this tag or have explicit permission to write it", isOn: $authorized)
                     .font(.subheadline)
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("NFC Type 2 · 4-byte user page").font(.subheadline.weight(.semibold))
-                    HStack {
-                        TextField("Page (4–225)", text: $type2Page)
-                            .keyboardType(.numberPad)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 120)
-                        TextField("4 bytes (8 hex digits)", text: $type2Bytes)
-                            .font(.system(.body, design: .monospaced))
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    Button(role: .destructive) { writingV = false; showWriteConfirm = true } label: {
-                        Label("Write Type 2 page + verify", systemImage: "square.and.pencil")
-                    }.disabled(!available || !authorized || !type2InputValid)
+                Button("Write to Tag…", systemImage: "square.and.pencil") {
+                    guard let content = draft.content else { return }
+                    model.checkType2Target { confirmation = Confirmation(target: $0, content: content) }
                 }
-                Divider()
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("Write NDEF").font(.subheadline.weight(.semibold))
-                    Text("Requires a verified NTAG213, NTAG215 or NTAG216 layout. Protected or reserved pages cannot be written.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Picker("Record type", selection: $writeURL) {
-                        Text("URL").tag(true)
-                        Text("Text").tag(false)
-                    }.pickerStyle(.segmented)
-                    TextField(writeURL ? "URL" : "Text", text: $ndefValue)
-                        .keyboardType(writeURL ? .URL : .default)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .textFieldStyle(.roundedBorder)
-                    Button("Write NDEF + verify", role: .destructive) { confirmingNDEF = true }
-                        .disabled(!available || !authorized || !(1...2048).contains(ndefValue.utf8.count))
-                        .confirmationDialog("Confirm irreversible tag write", isPresented: $confirmingNDEF,
-                                            titleVisibility: .visible) {
-                            Button("Write NDEF", role: .destructive) {
-                                model.writeType2NDEF(writeURL ? .uri(ndefValue) : .text(ndefValue))
-                            }
-                        } message: { Text(writeURL ? "URL: \(ndefValue)" : "Text: \(ndefValue)") }
+                .buttonStyle(.borderedProminent)
+                .disabled(!available || !authorized || draft.content == nil)
+                Button("Lock Tag for Good…", systemImage: "lock") {
+                    model.checkType2Target { confirmation = Confirmation(target: $0, content: nil) }
                 }
-                Divider()
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("ISO 15693 · user block").font(.subheadline.weight(.semibold))
-                    HStack {
-                        TextField("Block", text: $typeVBlock)
-                            .keyboardType(.numberPad)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 120)
-                        TextField("Block hex bytes", text: $typeVBytes)
-                            .font(.system(.body, design: .monospaced))
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .textFieldStyle(.roundedBorder)
-                    }
-                    Button(role: .destructive) { writingV = true; showWriteConfirm = true } label: {
-                        Label("Write ISO15693 block + verify", systemImage: "square.and.pencil")
-                    }.disabled(!available || !authorized || !typeVInputValid)
+                .buttonStyle(.bordered)
+                .disabled(!available)
+                if let notice = model.tagWriteNotice {
+                    Label(notice, systemImage: "checkmark.circle")
+                        .font(.caption).accessibilityAddTraits(.updatesFrequently)
                 }
-                Text("Pages above 15 require an NTAG213, NTAG215 or NTAG216 with matching capacity and unlocked user pages. UID, lock/OTP, configuration and password pages are blocked. Writes are read back and compared.")
-                    .font(.caption2).foregroundStyle(.secondary)
+            }
+
+            PM5Card(title: "Raw tag memory") {
+                DisclosureGroup("Write raw bytes") { rawWrites }
             }
         }
+        .sheet(item: $confirmation) { pending in
+            if let content = pending.content {
+                PM5Type2Confirmation(model: model, target: pending.target, title: "Check the tag", actionTitle: "Write to Tag",
+                                     consent: "I own this tag or have explicit permission to write it") {
+                    Text("This replaces the current message. The original memory is saved to the Vault first.")
+                    Text("Content").font(.headline)
+                    Text(Self.preview(content)).textSelection(.enabled)
+                } confirm: {
+                    model.writeType2NDEF(content, confirmedTarget: pending.target)
+                    draft.password = ""
+                }
+            } else {
+                PM5Type2Confirmation(model: model, target: pending.target, title: "Lock tag for good", actionTitle: "Lock Tag for Good",
+                                     consent: "I own this tag or have permission to lock it, and understand nobody can undo this.") {
+                    PM5WarningText("Nobody can undo this, including the owner. Phones can still read the tag, but nobody can write to it.")
+                } confirm: { model.lockType2ForGood(confirmedTarget: pending.target) }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { confirmation = nil } }
         .confirmationDialog("Confirm irreversible tag write", isPresented: $showWriteConfirm,
                             titleVisibility: .visible) {
             Button("Write these exact bytes", role: .destructive) {
@@ -169,6 +157,54 @@ struct PM5MemoryView: View {
             Text(writingV ? "ISO15693 block \(typeVBlock): \(typeVBytes)" : "Type 2 page \(type2Page): \(type2Bytes)")
         }
     }
+
+    private static func preview(_ content: PM5NDEFContent) -> String {
+        switch content {
+        case .uri(let value), .text(let value): return value
+        case .wifi(let network): return "Wi-Fi network “\(network.name)”"
+        }
+    }
+
+    private var rawWrites: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PM5WarningText("Writes can permanently alter a tag. Check the tag family, page or block number, and exact bytes.")
+            if !authorized {
+                Text("Confirm ownership in Write a tag first.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                Text("NFC Type 2 · 4-byte user page").font(.subheadline.weight(.semibold))
+                TextField("Page (4–225)", text: $type2Page)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+                TextField("4 bytes (8 hex digits)", text: $type2Bytes)
+                    .font(.system(.body, design: .monospaced))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder)
+                Button(role: .destructive) { writingV = false; showWriteConfirm = true } label: {
+                    Label("Write Type 2 page + verify", systemImage: "square.and.pencil")
+                }.disabled(!available || !authorized || !type2InputValid)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 7) {
+                Text("ISO 15693 · user block").font(.subheadline.weight(.semibold))
+                TextField("Block", text: $typeVBlock)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+                TextField("Block hex bytes", text: $typeVBytes)
+                    .font(.system(.body, design: .monospaced))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder)
+                Button(role: .destructive) { writingV = true; showWriteConfirm = true } label: {
+                    Label("Write ISO15693 block + verify", systemImage: "square.and.pencil")
+                }.disabled(!available || !authorized || !typeVInputValid)
+            }
+            Text("Pages above 15 require an NTAG213, NTAG215 or NTAG216 with matching capacity and unlocked user pages. UID, lock/OTP, configuration and password pages are blocked. Writes are read back and compared.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
 }
 
 private let tracePageSize = 50
@@ -180,6 +216,7 @@ struct PM5AdvancedView: View {
     @State private var emulatedUID = "11223344"
     @State private var tagType = 1
     @State private var confirmingManualStart = false
+    @State private var linkDraft = PM5TagDraft()
     @State private var authorized = false
     private var available: Bool { model.canUseRF && !model.isBusy }
 
@@ -201,6 +238,31 @@ struct PM5AdvancedView: View {
                      .disabled(model.sessionStatus.stop != .available)
                 }
                 PM5BusyLine(model: model)
+            }
+
+            PM5Card(title: "Use the PM5 as a tag") {
+                Text("Start replaces the PM5’s emulator memory. It uses a new random ID each time.")
+                    .font(.caption).foregroundStyle(.secondary)
+                PM5TagFormView(draft: $linkDraft)
+                    .disabled(!available)
+                if model.isUsingLinkTag {
+                    if model.radioMode == .hfEmulation && !model.isStartingRF {
+                        Text("Touch a phone to the PM5. Press Stop when you’re done.")
+                    }
+                    Button(role: .destructive, action: model.stopLongOperation) {
+                        Label(model.sessionStatus.stop == .stopping ? "Stopping…" : "Stop", systemImage: "stop.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.sessionStatus.stop != .available)
+                } else {
+                    Button("Start", systemImage: "play.fill") {
+                        guard let content = linkDraft.content else { return }
+                        model.startLinkTag(content)
+                        linkDraft.password = ""
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!available || linkDraft.content == nil)
+                }
             }
 
             PM5Card(title: "ISO14443-A software emulation") {
@@ -597,7 +659,7 @@ struct PM5VaultView: View {
             } else { unavailableRecord }
         case .inspect(let id):
             if let dump = model.savedDumps.first(where: { $0.id == id }) {
-                PM5MemoryInspectorView(model: model, snapshot: dump)
+                PM5MemoryInspectorView(model: model, snapshot: dump, canRestore: true)
             } else { unavailableRecord }
         }
     }

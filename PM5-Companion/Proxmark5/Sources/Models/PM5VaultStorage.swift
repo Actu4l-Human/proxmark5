@@ -440,11 +440,16 @@ actor PM5VaultStorage {
         }
     }
 
+    static let maximumOSImageBytes = 4 * 1024 * 1024
+
     func importOSImage(from url: URL) throws -> (image: PM5OSImage, sha256: String) {
         try Task.checkCancellation()
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let bytes = try PM5BoundedFile.read(from: url, maximumBytes: 4 * 1024 * 1024)
+        return try Self.validateOSImage(PM5BoundedFile.read(from: url, maximumBytes: Self.maximumOSImageBytes))
+    }
+
+    static func validateOSImage(_ bytes: Data) throws -> (image: PM5OSImage, sha256: String) {
         // Only export-os adds this trailer, using the BWM-enabled build record.
         // Never pass the trailer to the ELF parser or count it in the displayed digest.
         let marker = Data("PM5-BWM-OS-v1\0".utf8)

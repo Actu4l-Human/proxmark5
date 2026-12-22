@@ -4,6 +4,9 @@ import SwiftUI
 struct PM5MemoryInspectorView: View {
     @ObservedObject var model: PM5ViewModel
     let snapshot: SavedDump
+    var canRestore = false
+    @State private var restoreTarget: PM5ViewModel.Type2Target?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var baselineID: UUID?
     @State private var comparison: Comparison?
     @State private var page = 0
@@ -74,6 +77,23 @@ struct PM5MemoryInspectorView: View {
         }
         .navigationTitle("Memory inspector")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $restoreTarget) { target in
+            let sameTag = PM5Type2Saved.isSameTag(snapshot.uid, target.uid)
+            let blocker: String? = if case .page = restorable, !sameTag {
+                "A saved page can only go back to its original tag."
+            } else { nil }
+            PM5Type2Confirmation(model: model, target: target, title: "Write a saved copy", actionTitle: "Write to Tag",
+                                 consent: "I own this tag or have explicit permission to write it", blocker: blocker) {
+                if blocker == nil {
+                    Text(sameTag ? "This is the tag the saved copy came from."
+                         : "This tag will get the saved content but keep its own UID.")
+                    Text("The tag’s current memory is backed up in the Vault before anything is written.")
+                } else {
+                    Text("This is a different tag from the one the saved page came from.")
+                }
+            } confirm: { model.restoreSavedType2(snapshot, confirmedTarget: target) }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { restoreTarget = nil } }
         .task(id: pair) {
             page = 0
             focusedOffset = nil
@@ -91,6 +111,11 @@ struct PM5MemoryInspectorView: View {
         }
     }
 
+    private var restorable: PM5Type2Saved? {
+        guard canRestore else { return nil }
+        return PM5Type2Saved(family: snapshot.family, bytes: snapshot.bytes, notes: snapshot.notes)
+    }
+
     private var snapshotHeader: some View {
         Section("Current snapshot") {
             Text(snapshot.name).font(.headline)
@@ -98,6 +123,16 @@ struct PM5MemoryInspectorView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             Text(snapshot.createdAt, format: .dateTime.year().month().day().hour().minute())
                 .font(.caption).foregroundStyle(.secondary)
+            if restorable != nil {
+                Button("Write to a Tag…", systemImage: "square.and.pencil") {
+                    model.checkType2Target { restoreTarget = $0 }
+                }
+                .disabled(!model.canUseRF || model.isBusy)
+                if let notice = model.tagWriteNotice {
+                    Label(notice, systemImage: "checkmark.circle")
+                        .font(.caption).accessibilityAddTraits(.updatesFrequently)
+                }
+            }
         }
     }
 

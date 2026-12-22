@@ -1,3 +1,23 @@
+# Tag features for 1.5.0 — 2026-12-21
+
+Source review only, against the same [proxmark3 c1dc5df9e](https://github.com/RfidResearchGroup/proxmark3/tree/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9). No device or tag was used. The [manifest](../PM5-Updates/upstream.json) now also tracks the files below. Both apps share this code.
+
+| Contract | Firmware evidence | App boundary |
+|---|---|---|
+| ISO 14443-B and ST SRx selection (0305): `iso14b_raw_cmd_t` with connect, disconnect, clear trace and one select type; a 20-byte `iso14b_card_select_t` or an error status | `include/pm3_cmd.h:1790`, `include/iso14b.h:23–29,49–64,77–82`, `armsrc/appmain.c:2602–2612`, `armsrc/iso14443b.c:2009–2084,2346–2430,3381–3420,3528–3543` | `PM5OtherCard`. Needs capability bit 15. An error status means no card. The PUPI of an ISO 14443-B card can be random. |
+| FeliCa selection (03A2): `felica_raw_cmd_t` with connect and clear trace; a 34-byte `felica_card_select_t` that starts with the IDm | `include/pm3_cmd.h:1888`, `include/iso18.h:86–105,220–228`, `armsrc/felica.c:250–330,691–777` | `PM5OtherCard`. Needs capability bit 17. |
+| iCLASS and PicoPass selection (0394): flags and page; a status byte and 48-byte header | `include/pm3_cmd.h:1874`, `include/iclass_cmd.h:32–44,172–202`, `armsrc/iclass.c:1812–1866` | `PM5OtherCard`. Needs capability bit 19 and the CSN status flag. Only the CSN is used. |
+| T5577 clone: HID (0210) as three words, long-format flag, Q5 and EM flags; EM410x (0211) as Q5, EM, clock and two words | `include/pm3_cmd.h:458–466,1729–1730`, `armsrc/appmain.c:1832–1836,1850–1862`, `armsrc/lfops.c:2368–2394,2419–2470,2495–2595` | `PM5LFCopy` always targets a T5577. Both handlers report success **without reading the blank**, and a short HID request above 44 bits gets no reply at all. The app sets the long flag itself, refuses to write while the original still answers, and counts a copy only after reading the same ID back. |
+| Type 2 READ_SIG (3C 00): 32 bytes, ECDSA on secp128r1 over the UID | `include/protocols.h:231`, `client/src/crypto/originality.c:34–49,155–190` | `PM5NXPSignature`, tested with the client's published samples. A match shows that NXP signed this UID, not that this tag is the original chip. No answer is reported as unknown, never as a copy. |
+| Chip names from GET_VERSION and DESFire GetVersion | `client/src/cmdhfmfu.c:2650–2722`, `client/src/cmdhfmfdes.c:331–388` | `PM5Type2Chip`, `PM5TagDetails`. Naming a chip does not make it writable: writes still need an exact NTAG213, 215 or 216 version. |
+
+**Permanent lock.** [NXP NTAG213/215/216, Rev. 3.2](https://www.nxp.com/docs/en/data-sheet/NTAG213_215_216.pdf), §§8.5.2–8.5.4: writes to pages 2 and 3 and to the dynamic lock page are OR-ed in and can never be cleared, reserved bits must be written as zero, and new locks count after the next selection. The app writes the read-only mark (CC byte 3 = 0F) first, then every dynamic lock and block-lock bit (`FF 0F 3F`, `FF 00 0F` or `FF 3F 7F`), then both static lock bytes. These are all 34, 28 or 37 lock bits the data sheet counts. Repeating the sequence after an interruption completes it. It refuses a tag whose password covers the lock pages, because only some of the writes would succeed. The configuration pages stay as they are.
+
+**Restore.** A saved copy goes back only to an exact NTAG213, 215 or 216 whose whole NDEF area is unlocked and free of a password. A tag of the same size gets every user byte. A tag of another size gets only the NDEF message, because lock control blocks hold absolute addresses. Pages 0–3, lock bits and configuration are never written, so the UID stays the tag's own.
+
+**Not shown by this review:** reading range, timing, and how real T5577, NTAG, FeliCa, iCLASS and ISO 14443-B hardware responds.
+
+---
 # RF protocol review — 2026-12-21
 
 Source review only, against [proxmark3 c1dc5df9e](https://github.com/RfidResearchGroup/proxmark3/tree/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9). No device was connected. The [manifest](../PM5-Updates/upstream.json) tracks the files below without changing either firmware pin. Line references are to that revision.

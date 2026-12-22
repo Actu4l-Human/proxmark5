@@ -1,20 +1,37 @@
 import Foundation
 
 public enum PM5NDEFContent: Equatable, Sendable {
-    case uri(String), text(String)
+    case uri(String), text(String), wifi(PM5WiFiNetwork)
+}
+
+public struct PM5WiFiNetwork: Equatable, Sendable {
+    public let name: String
+    /// Nil for an open network.
+    public let password: String?
+
+    public init(name: String, password: String?) {
+        self.name = name
+        self.password = password
+    }
 }
 
 extension PM5NDEF {
+    public static let wifiType = "application/vnd.wfa.wsc"
+
     public static func encodeMessage(_ content: PM5NDEFContent) throws -> Data {
         let value: String
-        switch content { case .uri(let string), .text(let string): value = string }
+        switch content {
+        case .uri(let string), .text(let string): value = string
+        case .wifi(let network): value = network.name
+        }
         guard (1...2048).contains(value.utf8.count) else { throw PM5FeatureError.invalidLength }
 
-        let type: UInt8
+        let format: UInt8 // 1: NFC Forum type, 2: media type
+        let type: Data
         var payload: Data
         switch content {
         case .uri:
-            type = 0x55
+            (format, type) = (1, Data([0x55]))
             var code = 0
             for (index, prefix) in prefixes.enumerated() where prefix.count > prefixes[code].count && value.hasPrefix(prefix) {
                 code = index
@@ -22,18 +39,57 @@ extension PM5NDEF {
             payload = Data([UInt8(code)])
             payload.append(contentsOf: value.utf8.dropFirst(prefixes[code].utf8.count))
         case .text:
-            type = 0x54
+            (format, type) = (1, Data([0x54]))
             payload = Data([2, 0x65, 0x6E])
             payload.append(contentsOf: value.utf8)
+        case .wifi(let network):
+            (format, type) = (2, Data(wifiType.utf8))
+            payload = try wifiCredential(network)
         }
         var message: Data
         if payload.count <= 255 {
-            message = Data([0xD1, 1, UInt8(payload.count), type])
+            message = Data([0xD0 | format, UInt8(type.count), UInt8(payload.count)])
         } else {
-            message = Data([0xC1, 1, 0, 0, UInt8(payload.count >> 8), UInt8(truncatingIfNeeded: payload.count), type])
+            message = Data([0xC0 | format, UInt8(type.count), 0, 0, UInt8(payload.count >> 8), UInt8(truncatingIfNeeded: payload.count)])
         }
+        message.append(type)
         message.append(payload)
         return message
+    }
+
+    /// One Wi-Fi Simple Configuration credential, with the attributes Android reads from a tag.
+    private static func wifiCredential(_ network: PM5WiFiNetwork) throws -> Data {
+        guard network.name.utf8.count <= 32, network.password.map({ (8...64).contains($0.utf8.count) }) ?? true else {
+            throw PM5FeatureError.invalidLength
+        }
+        func attribute(_ id: UInt16, _ value: Data) -> Data {
+            Data([UInt8(id >> 8), UInt8(truncatingIfNeeded: id), UInt8(value.count >> 8), UInt8(truncatingIfNeeded: value.count)]) + value
+        }
+        var credential = attribute(0x1026, Data([1])) + attribute(0x1045, Data(network.name.utf8))
+        credential += attribute(0x1003, Data([0, network.password == nil ? 0x01 : 0x20])) // open or WPA2-Personal
+        credential += attribute(0x100F, Data([0, network.password == nil ? 0x01 : 0x08])) // none or AES
+        // Android rejects an open network that carries a key.
+        if let password = network.password { credential += attribute(0x1027, Data(password.utf8)) }
+        credential += attribute(0x1020, Data(repeating: 0xFF, count: 6))
+        return attribute(0x100E, credential)
+    }
+
+    /// The network a Wi-Fi record is for. Its password stays out of the result.
+    static func wifiNetworkName(_ payload: Data) -> String? {
+        func value(of wanted: Int, in data: Data) -> Data? {
+            let bytes = Array(data)
+            var position = 0
+            while position + 4 <= bytes.count {
+                let id = Int(bytes[position]) << 8 | Int(bytes[position + 1])
+                let length = Int(bytes[position + 2]) << 8 | Int(bytes[position + 3])
+                position += 4
+                guard length <= bytes.count - position else { return nil }
+                if id == wanted { return Data(bytes[position..<(position + length)]) }
+                position += length
+            }
+            return nil
+        }
+        return value(of: 0x100E, in: payload).flatMap { value(of: 0x1045, in: $0) }.flatMap { String(data: $0, encoding: .utf8) }
     }
 
     /// Only NULL, Lock Control and Memory Control TLVs can be carried forward.

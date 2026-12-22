@@ -7,7 +7,7 @@
   "pm5": {
     "repository": "RfidResearchGroup/proxmark3",
     "commit": "c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9",
-    "scope": "Source review of the PM5 Companion and updater boundary: NG/OLD/MIX frames, capabilities v13, ISO 15693 inventory, BWM Wi-Fi/OTA/info/power commands, OS vectors, bootrom flash protocol, client flash flags and FPGA usercode. No device captures. ISO 14443-A reader and simulate, MIFARE Ultralight and Classic sector read, emulator memory, LF watch commands.",
+    "scope": "Source review of the PM5 Companion and updater boundary: NG/OLD/MIX frames, capabilities v13, ISO 15693 inventory, BWM Wi-Fi/OTA/info/power commands, OS vectors, bootrom flash protocol, client flash flags and FPGA usercode. No device captures. ISO 14443-A reader and simulate, MIFARE Ultralight and Classic sector read, emulator memory, LF watch commands. ISO 14443-B, FeliCa and iCLASS selection, T5577 clone commands, NXP signature keys and version tables.",
     "sources": [
       {
         "path": "include/pm3_cmd.h",
@@ -138,6 +138,46 @@
         "path": "client/src/cmdhfmfu.c",
         "sha256": "feae85c4d72aefdbcd53ea7bcf11d41c5591395bce7b63fc6bee5690393cd702",
         "size_bytes": 375494
+      },
+      {
+        "path": "armsrc/felica.c",
+        "sha256": "16be7593ca8812a031cb7cd15832f7bdeaa07de47913158a4d529bb31d0d811d",
+        "size_bytes": 35740
+      },
+      {
+        "path": "armsrc/iclass.c",
+        "sha256": "e53b6e3f13fb81a23504c138bfa883ed2c48e8ee97fc73d5cdd2ff29326792d1",
+        "size_bytes": 135612
+      },
+      {
+        "path": "armsrc/iso14443b.c",
+        "sha256": "8039c786fd99bfd8aa8ddffb66fea4914bce3a1be8e188320780c24b7114a178",
+        "size_bytes": 123351
+      },
+      {
+        "path": "client/src/cmdhfmfdes.c",
+        "sha256": "e86afb136a2c127ac7f5437aaeca2264fdd66a23b758517974f1311b148be9e4",
+        "size_bytes": 490933
+      },
+      {
+        "path": "client/src/crypto/originality.c",
+        "sha256": "cd0aff8aba3aa38fb3202ecea47c00dab78c194c2db88ad6e9ca10753b37a893",
+        "size_bytes": 10735
+      },
+      {
+        "path": "include/iclass_cmd.h",
+        "sha256": "9c8120456e339ead8c988df277677bab525bcec93a630b5ea00303e929d49e42",
+        "size_bytes": 8268
+      },
+      {
+        "path": "include/iso14b.h",
+        "sha256": "fab0ffb3e4ea7329b9f5605c4c81dfe9b6b33779b753c4bdd63e44dc05daa519",
+        "size_bytes": 3071
+      },
+      {
+        "path": "include/iso18.h",
+        "sha256": "c5d092a316e75fcf843f5ad5639043bb2ae2b04a12f7e1ba18ddf099b13c812d",
+        "size_bytes": 12775
       }
     ]
   },

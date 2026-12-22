@@ -5,14 +5,29 @@ import PM5DesktopCore
 
 @MainActor @Observable final class DesktopModel {
     enum Page: String, CaseIterable, Identifiable {
-        case device = "Device", tags = "Tags", firmware = "Firmware", memory = "Memory"
+        case device = "Device", firmware = "Firmware"
+        case tags = "Tags", batch = "Batch Write", library = "Library", memory = "Compare"
+        case antenna = "Antenna", traffic = "Traffic", emulate = "Emulate", console = "Console"
+
+        static let groups: [(title: String, pages: [Page])] = [
+            ("PM5", [.device, .firmware]),
+            ("Tags", [.tags, .batch, .library, .memory]),
+            ("Tools", [.antenna, .traffic, .emulate, .console])
+        ]
+
         var id: Self { self }
         var icon: String {
             switch self {
             case .device: return "cable.connector"
-            case .tags: return "wave.3.right"
             case .firmware: return "shippingbox"
+            case .tags: return "wave.3.right"
+            case .batch: return "list.number"
+            case .library: return "books.vertical"
             case .memory: return "doc.on.doc"
+            case .antenna: return "antenna.radiowaves.left.and.right"
+            case .traffic: return "waveform"
+            case .emulate: return "creditcard"
+            case .console: return "terminal"
             }
         }
     }
@@ -49,9 +64,11 @@ import PM5DesktopCore
 
     let demo: Bool
     let session: PM5USBSession
+    let batch = BatchWorkbench()
     var page = Page.device
     private(set) var activity: Activity?
     private(set) var outcome: Outcome?
+    let console = DesktopConsoleState()
 
     var isChoosingFolder = false
     var candidate: UpdaterCheckout?
@@ -66,24 +83,30 @@ import PM5DesktopCore
 
     private(set) var status: BuildStatus?
     var includesModule = false
+    @ObservationIgnored lazy var news = DesktopFirmwareNews(defaults: defaults)
 
     var isOpeningMemory = false
     var openingSlot = MemorySlot.reference
     private var reference: MemoryFile?
     private var candidateMemory: MemoryFile?
     private(set) var difference: MemoryFile.Difference?
+    /// A saved copy waiting to be written to a tag, chosen in the Library.
+    var restoreRequest: MemoryFile?
+    let library: LibraryWorkbench
 
-    @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let service = UpdaterService.shared
+    @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored let service = UpdaterService.shared
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var simulator: SimulatedPM5?
+    @ObservationIgnored private(set) var simulator: SimulatedPM5?
 
     init(demo: Bool, defaults: UserDefaults = .standard) {
         self.demo = demo
         self.defaults = defaults
-        let backups = demo ? FileManager.default.temporaryDirectory.appendingPathComponent("PM5 Desktop Demo", isDirectory: true)
-            : URL.applicationSupportDirectory.appendingPathComponent("PM5 Desktop/Backups", isDirectory: true)
+        let root = demo ? FileManager.default.temporaryDirectory.appendingPathComponent("PM5 Desktop Demo-\(UUID())", isDirectory: true)
+            : URL.applicationSupportDirectory.appendingPathComponent("PM5 Desktop", isDirectory: true)
+        let backups = root.appendingPathComponent("Backups", isDirectory: true)
         session = PM5USBSession(backupFolder: backups)
+        library = LibraryWorkbench(root: root, backupFolder: backups, demo: demo)
         guard demo else {
             rememberedFolder = defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
             return
@@ -318,7 +341,7 @@ import PM5DesktopCore
 
     /// False only while firmware is being written.
     var canClose: Bool { activity?.canCancel ?? true }
-    var needsShutdown: Bool { activity != nil || session.state != .disconnected }
+    var needsShutdown: Bool { activity != nil || session.state != .disconnected || library.needsShutdown }
 
     func cancel() {
         if activity?.canCancel == true { task?.cancel() }
@@ -329,6 +352,7 @@ import PM5DesktopCore
         cancel()
         await task?.value
         await session.disconnect()
+        await library.shutDown()
     }
 
     func dismissOutcome() { outcome = nil }
@@ -337,8 +361,8 @@ import PM5DesktopCore
         outcome = Outcome(kind: .failure, title: title, detail: error.localizedDescription)
     }
 
-    private func run(_ title: String, failure: String, canCancel: Bool = true, usesUSB: Bool = false,
-                     update: UpdateProgress? = nil, _ work: @escaping (UpdaterCheckout) async throws -> Outcome?) {
+    func run(_ title: String, failure: String, canCancel: Bool = true, usesUSB: Bool = false,
+             update: UpdateProgress? = nil, _ work: @escaping (UpdaterCheckout) async throws -> Outcome?) {
         guard canUseUpdater, let checkout else { return }
         outcome = nil
         activity = Activity(title: title, canCancel: canCancel, update: update)
@@ -360,7 +384,7 @@ import PM5DesktopCore
         }
     }
 
-    private var output: UpdaterOutput {
+    var output: UpdaterOutput {
         { [weak self] lines in
             // The main queue keeps lines in order.
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.record(lines) } }

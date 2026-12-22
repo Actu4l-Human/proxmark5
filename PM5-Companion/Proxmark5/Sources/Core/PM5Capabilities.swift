@@ -87,8 +87,12 @@ public struct PM5Capabilities: Equatable {
              PM5EmulatorImage.memset, PM5EmulatorImage.memget:
             // HF-A sniff lives inside WITH_ISO14443a, not WITH_HFSNIFF.
             return flags & (1 << 14) != 0
+        case PM5OtherCard.Family.typeB.command: return flags & (1 << 15) != 0
         case PM5Command.hf15Command: return flags & (1 << 16) != 0
-        case PM5Command.lfEM410xWatch, PM5LFFormat.hid.command, PM5LFFormat.awid.command, PM5LFFormat.ioProx.command:
+        case PM5OtherCard.Family.felica.command: return flags & (1 << 17) != 0
+        case PM5OtherCard.Family.iclass.command: return flags & (1 << 19) != 0
+        case PM5Command.lfEM410xWatch, PM5LFFormat.hid.command, PM5LFFormat.awid.command, PM5LFFormat.ioProx.command,
+             PM5LFCopy.em410x, PM5LFCopy.hid:
             return flags & (1 << 7) != 0
         case PM5AntennaSweep.command, PM5AntennaTuning.Mode.lfCommand:
             return isPM5 && flags & (1 << 7) != 0 // compiled_with_lf, byte 9 bit 7

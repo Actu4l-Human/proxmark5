@@ -41,6 +41,12 @@ struct PM5SessionStatusView: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(.orange)
                         .accessibilityIdentifier("session.warning")
                 }
+                if let warning = model.interruptedTagChangeWarning {
+                    PM5WarningText(warning)
+                    Button("Dismiss", systemImage: "xmark.circle") { model.interruptedTagChangeWarning = nil }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Dismiss tag change warning")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if status.stop != .hidden || hasDeviceShortcut {

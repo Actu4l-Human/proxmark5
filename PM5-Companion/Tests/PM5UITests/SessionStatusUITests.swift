@@ -1,7 +1,8 @@
 import XCTest
 
 final class SessionStatusUITests: XCTestCase {
-    private func launchSession(dropOnStop: Bool = false, largeText: Bool = false, bwm: Bool = false, locked: Bool = false) -> XCUIApplication {
+    private func launchSession(dropOnStop: Bool = false, largeText: Bool = false, bwm: Bool = false, locked: Bool = false,
+                               otherCard: String? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--pm5-ui-testing"]
@@ -9,6 +10,7 @@ final class SessionStatusUITests: XCTestCase {
         if dropOnStop { app.launchEnvironment["PM5_UI_DROP_ON_STOP"] = "1" }
         if bwm { app.launchEnvironment["PM5_UI_BWM"] = "1" }
         if locked { app.launchEnvironment["PM5_UI_LOCKED"] = "1" }
+        if let otherCard { app.launchEnvironment["PM5_UI_OTHER_CARD"] = otherCard }
         if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
         return app
@@ -90,6 +92,27 @@ final class SessionStatusUITests: XCTestCase {
         wait(for: [ready], timeout: 5)
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         screenshot(app, name: "Protected workspace before device authentication")
+    }
+
+    func testScanShowsEachAdditionalCardFamilyWithItsIdentifierAndNote() {
+        let cards = [
+            ("ISO 14443-B", "01020304", "Used by some ID, bank and transit cards. Its ID may change each time it is read."),
+            ("ST25TB or SRx", "D002030405060708", "Used by some transit tickets and toys."),
+            ("FeliCa", "012E030405060708", "Used by transit and payment cards, mostly in Japan."),
+            ("iCLASS or PicoPass", "09080706F9FF12E0", "Used by HID access cards.")
+        ]
+        for (name, id, note) in cards {
+            let app = launchSession(otherCard: name)
+            connect(app)
+            app.tabBars.buttons["Scan"].tap()
+            tapContent(app.buttons["Identify until a tag is found"], in: app)
+            let result = app.staticTexts[name]
+            XCTAssertTrue(result.waitForExistence(timeout: 5))
+            reveal(result, in: app)
+            XCTAssertTrue(app.staticTexts[id].exists)
+            XCTAssertTrue(app.staticTexts[note].exists)
+            app.terminate()
+        }
     }
 
     func testInventoryRemainsStoppableOnAPushedScreenAndAcrossTabs() {

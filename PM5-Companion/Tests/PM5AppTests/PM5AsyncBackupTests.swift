@@ -178,7 +178,7 @@ final class PM5AsyncBackupTests: XCTestCase {
             XCTAssertEqual(try? self?.diskDumps(path).first?.bytes, original)
         }
         let uri = "https://example.com/a"
-        model.writeType2NDEF(.uri(uri))
+        model.writeType2NDEF(.uri(uri), confirmedTarget: try await checkedTarget(model))
         await model.waitForDeviceOperation()
         XCTAssertNil(model.errorText)
         XCTAssertEqual(model.savedDumps.first?.bytes, original)
@@ -195,7 +195,7 @@ final class PM5AsyncBackupTests: XCTestCase {
         ble.configureNTAG215()
         ble.type2Memory?.replaceSubrange(16..<19, with: [0, 0, 0])
         let original = try XCTUnwrap(ble.type2Memory).prefix(512)
-        model.writeType2NDEF(.text("blank spare"))
+        model.writeType2NDEF(.text("blank spare"), confirmedTarget: try await checkedTarget(model))
         await model.waitForDeviceOperation()
         XCTAssertNil(model.errorText)
         XCTAssertEqual(try diskDumps(path).first?.bytes, original)
@@ -215,7 +215,7 @@ final class PM5AsyncBackupTests: XCTestCase {
             }
             let before = ble.type2Memory
             model.errorText = nil
-            model.writeType2NDEF(.text("ab")) // pages 4–6
+            model.writeType2NDEF(.text("ab"), confirmedTarget: try await checkedTarget(model)) // pages 4–6
             await model.waitForDeviceOperation()
             XCTAssertNotNil(model.errorText, reason)
             XCTAssertEqual(ble.type2Writes, 0, reason)
@@ -231,7 +231,7 @@ final class PM5AsyncBackupTests: XCTestCase {
             ble.configureNTAG215()
             ble.type2Memory?.replaceSubrange(16..<22, with: [2, 3, position, 1, 3, 0xFE])
             model.errorText = nil
-            model.writeType2NDEF(.text("ab"))
+            model.writeType2NDEF(.text("ab"), confirmedTarget: try await checkedTarget(model))
             await model.waitForDeviceOperation()
             XCTAssertEqual(model.errorText, PM5FeatureError.memoryAccessDenied.localizedDescription)
             XCTAssertEqual(ble.type2Writes, 0)
@@ -251,7 +251,7 @@ final class PM5AsyncBackupTests: XCTestCase {
             ble.type2Memory?.replaceSubrange(16..<(16 + data.count), with: data)
             var snapshot = try XCTUnwrap(ble.type2Memory)
             let message = String(repeating: "a", count: 270)
-            model.writeType2NDEF(.text(message))
+            model.writeType2NDEF(.text(message), confirmedTarget: try await checkedTarget(model))
             await model.waitForDeviceOperation()
             XCTAssertNil(model.errorText)
             let writes = ble.pageWrites.dropFirst(start)
@@ -356,7 +356,8 @@ final class PM5AsyncBackupTests: XCTestCase {
         let (model, ble, _, _) = try await makeModel()
         ble.configureNTAG215()
         ble.type2Memory?[130 * 4] = 1
-        model.writeType2NDEF(.text(String(repeating: "a", count: 80)))
+        let target = try await checkedTarget(model)
+        model.writeType2NDEF(.text(String(repeating: "a", count: 80)), confirmedTarget: target)
         await model.waitForDeviceOperation()
         XCTAssertTrue(model.errorText?.contains(PM5FeatureError.memoryAccessDenied.localizedDescription) == true)
         XCTAssertEqual(ble.type2Writes, 0)
@@ -481,6 +482,321 @@ final class PM5AsyncBackupTests: XCTestCase {
         XCTAssertEqual(model.savedDumps.count, 8, "The full vault must be unchanged")
     }
 
+    func testTagFormsWriteAndPublishTheVerifiedRecordWithoutSavingTheNewPassword() async throws {
+        let (model, ble, path, _) = try await makeModel()
+        let password = "test-fixture-passphrase"
+        let cases: [(PM5TagDraft.Form, WritableKeyPath<PM5TagDraft, String>, String, String, PM5NTAGModel)] = [
+            (.link, \.link, "https://example.com/a", "https://example.com/a", .ntag213),
+            (.text, \.text, "hello", "hello", .ntag215),
+            (.phone, \.phone, "+31 (0)20-123.4567", "tel:+310201234567", .ntag216),
+            (.email, \.address, "me@example.com", "mailto:me@example.com", .ntag213),
+            (.map, \.place, "Somewhere", "https://maps.apple.com/?q=Somewhere", .ntag215),
+            (.wifi, \.network, "Guest", "Wi-Fi network “Guest”", .ntag216)
+        ]
+        for (form, field, input, expected, chip) in cases {
+            ble.configureNTAG(chip)
+            var draft = PM5TagDraft()
+            draft.form = form
+            draft[keyPath: field] = input
+            if form == .wifi { draft.password = password }
+            let target = try await checkedTarget(model)
+            let before = try XCTUnwrap(ble.type2Memory).prefix(16 + Int(chip.capacityByte) * 8)
+            model.writeType2NDEF(try XCTUnwrap(draft.content), confirmedTarget: target)
+            await model.waitForDeviceOperation()
+            XCTAssertNil(model.errorText, form.rawValue)
+            let bytes = try XCTUnwrap(ble.type2Memory)
+            XCTAssertEqual(try PM5NDEF.parseType2(bytes.dropFirst(16)).map(\.value), [expected])
+            XCTAssertEqual(model.ndefRecords.map(\.value), [expected])
+            XCTAssertEqual(model.latestDump?.family, "NFC Type 2")
+            XCTAssertEqual(try diskDumps(path).first?.bytes, before)
+            if form == .wifi { XCTAssertNotNil(bytes.range(of: Data(password.utf8))) }
+        }
+        XCTAssertFalse(model.logs.contains { $0.contains(password) || $0.contains(PM5Hex.encode(Data(password.utf8))) })
+        XCTAssertFalse(try diskDumps(path).contains { $0.bytes.range(of: Data(password.utf8)) != nil })
+    }
+
+    func testTagConfirmationRejectsAChangedOrRemovedTagBeforeEveryWrite() async throws {
+        let (model, ble, path, original) = try await makeModel()
+        ble.configureNTAG215()
+        let source = SavedDump(name: "Copy", family: "NFC Type 2", uid: "04998877", bytes: ndefMemory("copy"))
+        let target = try await checkedTarget(model)
+        ble.selectionUID = Data([0x04, 0x99, 0x88, 0x77])
+        let operations: [() -> Void] = [
+            { model.writeType2NDEF(.text("new"), confirmedTarget: target) },
+            { model.restoreSavedType2(source, confirmedTarget: target) },
+            { model.lockType2ForGood(confirmedTarget: target) }
+        ]
+        for operation in operations {
+            model.errorText = nil
+            operation()
+            await model.waitForDeviceOperation()
+            XCTAssertTrue(model.errorText?.contains("different tag") == true)
+        }
+        ble.selectionUID = nil
+        operations[0]()
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("No Type 2") == true)
+        XCTAssertEqual(ble.type2Writes, 0)
+        XCTAssertEqual(try diskDumps(path), [original])
+    }
+
+    func testConfirmedWriteRechecksTheTagAfterTheBackupCommits() async throws {
+        let entered = expectation(description: "Backup writer entered")
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let (model, ble, path, _) = try await makeModel { data, url in
+            entered.fulfill()
+            guard gate.wait(timeout: .now() + 3) == .success else { throw CocoaError(.fileWriteUnknown) }
+            try PM5SecureStorage.save(data, to: url)
+        }
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        model.writeType2NDEF(.text("new"), confirmedTarget: target)
+        await fulfillment(of: [entered], timeout: 3)
+        ble.selectionUID = Data([0x04, 0x99, 0x88, 0x77])
+        gate.signal()
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("different tag") == true)
+        XCTAssertEqual(ble.type2Writes, 0)
+        XCTAssertEqual(try diskDumps(path).first?.uid, target.uid)
+    }
+
+    func testPermanentLockHandlesPasswordInterruptionAndAlreadyLockedTag() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        ble.type2Memory?[130 * 4 + 7] = 4
+        let protected = try await checkedTarget(model)
+        XCTAssertEqual(protected.details?.writing, .password(fromPage: 4))
+        model.lockType2ForGood(confirmedTarget: protected)
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("password") == true)
+        XCTAssertEqual(ble.type2Writes, 0)
+
+        ble.configureNTAG215()
+        model.errorText = nil
+        let open = try await checkedTarget(model)
+        XCTAssertEqual(open.details?.writing, .open)
+        ble.rejectPageWrite = 130
+        model.lockType2ForGood(confirmedTarget: open)
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("partly locked") == true)
+        XCTAssertTrue(model.errorText?.contains("again is safe") == true)
+        XCTAssertEqual(ble.type2Memory?[15], 0x0F)
+
+        ble.rejectPageWrite = nil
+        model.errorText = nil
+        let interrupted = try await checkedTarget(model)
+        model.lockType2ForGood(confirmedTarget: interrupted)
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.errorText)
+        let locked = try await checkedTarget(model)
+        XCTAssertEqual(locked.details?.writing, .locked)
+        let writes = ble.type2Writes
+        model.lockType2ForGood(confirmedTarget: locked)
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(ble.type2Writes, writes)
+        XCTAssertEqual(model.tagWriteNotice, "This tag was already locked for good.")
+    }
+
+    func testLockInterruptedByDisconnectReportsPossiblePartialLock() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        ble.disconnectAfterPageWrite = 130
+        model.lockType2ForGood(confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        XCTAssertFalse(model.isConnected)
+        XCTAssertEqual(ble.pageWrites.map { $0[1] }, [3, 130])
+        ble.onReady?()
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.canUseRF)
+        XCTAssertFalse(model.rfShutdownUnconfirmed)
+        XCTAssertTrue(model.interruptedTagChangeWarning?.contains("partly locked") == true)
+        XCTAssertTrue(model.interruptedTagChangeWarning?.contains("again is safe") == true)
+    }
+
+    func testAWriteCutOffByADisconnectLeavesAWarning() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        // Page 4 holds the zeroed length. Cutting the link after page 5 leaves the tag without a readable message.
+        ble.disconnectAfterPageWrite = 5
+        model.writeType2NDEF(.uri("https://example.com/interrupted"), confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        XCTAssertFalse(model.isConnected)
+        XCTAssertNil(model.tagWriteNotice, "Nothing may claim success")
+        ble.onReady?()
+        await model.waitForDeviceOperation()
+        let warning = model.interruptedTagChangeWarning
+        XCTAssertTrue(warning?.contains("didn’t finish") == true, warning ?? "no warning")
+        XCTAssertTrue(warning?.contains("original memory is in the Vault") == true, warning ?? "no warning")
+    }
+
+    func testARestoreCutOffByADisconnectLeavesAWarning() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        ble.disconnectAfterPageWrite = 5
+        let source = SavedDump(name: "Copy", family: "NFC Type 2", uid: target.uid, bytes: ndefMemory("interrupted"))
+        model.restoreSavedType2(source, confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        XCTAssertFalse(model.isConnected)
+        XCTAssertNil(model.tagWriteNotice, "Nothing may claim success")
+        ble.onReady?()
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.interruptedTagChangeWarning?.contains("didn’t finish") == true,
+                      model.interruptedTagChangeWarning ?? "no warning")
+    }
+
+    func testAWriteCutOffByBackgroundingLeavesAWarning() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        // The link is lost once page 5 has been written, as a screen lock or an incoming call would do.
+        ble.disconnectAfterPageWrite = 5
+        model.writeType2NDEF(.uri("https://example.com/interrupted-in-the-background"), confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.tagWriteNotice, "Nothing may claim success")
+        XCTAssertTrue(model.interruptedTagChangeWarning?.contains("didn’t finish") == true,
+                      model.interruptedTagChangeWarning ?? "no warning")
+    }
+
+    func testAFailureBeforeTheFirstPageWriteLeavesNoWarning() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        // Page 4 is the first page written, and the link goes before its reply arrives.
+        ble.disconnectAfterPageWrite = 4
+        model.writeType2NDEF(.uri("https://example.com/never-confirmed"), confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        // The first write may have reached the tag, so a warning is right; what must not happen is a success notice.
+        XCTAssertNil(model.tagWriteNotice)
+        XCTAssertFalse(model.isConnected)
+    }
+
+    func testRestoreBacksUpBeforeWritingToTheSameOrAnotherTag() async throws {
+        let (model, ble, path, _) = try await makeModel()
+        for uid in ["04112233", "04998877"] {
+            ble.configureNTAG215()
+            let target = try await checkedTarget(model)
+            let before = try XCTUnwrap(ble.type2Memory).prefix(512)
+            let source = SavedDump(name: "Copy", family: "NFC Type 2", uid: uid, bytes: ndefMemory("copy"))
+            ble.onPageWrite = { [weak self] in XCTAssertEqual(try? self?.diskDumps(path).first?.bytes, before) }
+            model.restoreSavedType2(source, confirmedTarget: target)
+            await model.waitForDeviceOperation()
+            XCTAssertNil(model.errorText)
+            XCTAssertEqual(model.latestDump?.uid, target.uid)
+            XCTAssertEqual(model.ndefRecords.map(\.value), ["copy"])
+            let written = try XCTUnwrap(ble.type2Memory)
+            XCTAssertEqual(written.prefix(16), before.prefix(16))
+            XCTAssertEqual(try PM5NDEF.parseType2(written.dropFirst(16)).map(\.value), ["copy"])
+            let count = ble.type2Writes
+            model.restoreSavedType2(source, confirmedTarget: target)
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(ble.type2Writes, count)
+            XCTAssertEqual(model.tagWriteNotice, "The tag already matches this copy. Nothing needed writing.")
+        }
+    }
+
+    func testRestoreRefusesASinglePageForAnotherTag() async throws {
+        let (model, ble, path, original) = try await makeModel()
+        ble.configureNTAG215()
+        let page = SavedDump(name: "Page", family: "Type 2 pre-write backup", uid: "04998877", bytes: Data([1, 2, 3, 4]),
+                             notes: "Original page 4, prior to attempted write")
+        model.restoreSavedType2(page, confirmedTarget: try await checkedTarget(model))
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("original tag") == true)
+        XCTAssertEqual(ble.type2Writes, 0)
+        XCTAssertEqual(try diskDumps(path), [original])
+    }
+
+    func testTagWriteReportsVerificationMismatchButNotLiftAfterVerification() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        let target = try await checkedTarget(model)
+        ble.ignorePageWrites = true
+        model.writeType2NDEF(.text("new"), confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("didn’t keep") == true)
+        XCTAssertEqual(model.latestDump?.family, "Type 2 pre-write backup")
+
+        model.errorText = nil
+        ble.ignorePageWrites = false
+        ble.didReadType2 = { [weak ble] page in
+            if page == 4, let ble, ble.pageWrites.count > 1, ble.type2Memory?[17] != 0 { ble.selectionUID = nil }
+        }
+        model.writeType2NDEF(.text("new"), confirmedTarget: target)
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.errorText)
+        XCTAssertNotNil(model.tagWriteNotice)
+        ble.didReadType2 = nil
+    }
+
+    func testLinkTagLoadsVerifiesStartsAndStopsWithANewUID() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        let content = PM5NDEFContent.uri("https://example.com/pm5")
+        var previous: Data?
+        for _ in 0..<2 {
+            model.startLinkTag(content)
+            await model.waitForDeviceOperation()
+            XCTAssertNil(model.errorText)
+            XCTAssertEqual(ble.simulationRequest, Data([7]) + Data(count: 68))
+            let image = try XCTUnwrap(ble.memoryAtSimulation)
+            XCTAssertEqual(try PM5NDEF.parseType2(image.dropFirst(72)).map(\.value), ["https://example.com/pm5"])
+            XCTAssertGreaterThan(ble.emulatorReads, 0)
+            let uid = Data(image[56..<64])
+            XCTAssertNotEqual(uid, previous)
+            previous = uid
+            XCTAssertTrue(model.isUsingLinkTag)
+            model.stopLongOperation()
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(model.radioMode, .none)
+            XCTAssertEqual(ble.stopRequests, ble.simulationStarts)
+        }
+    }
+
+    func testLinkTagDoesNotStartAfterStopDisconnectOrBackgroundDuringLoad() async throws {
+        for reason in ["Stop", "Disconnect", "Background"] {
+            let (model, ble, _, _) = try await makeModel()
+            let interrupted = expectation(description: "Load interrupted by \(reason)")
+            ble.didReadEmulator = { [weak ble, weak model] in
+                guard let ble, let model else { return }
+                ble.didReadEmulator = nil
+                switch reason {
+                case "Stop": model.stopLongOperation()
+                case "Disconnect": ble.disconnect()
+                default: model.appDidEnterBackground()
+                }
+                interrupted.fulfill()
+            }
+            model.startLinkTag(.text(String(repeating: "a", count: 270)))
+            await fulfillment(of: [interrupted], timeout: 3)
+            await model.waitForDeviceOperation()
+            if reason == "Background" { await model.waitForBackgroundCleanup() }
+            XCTAssertNil(ble.simulationRequest, reason)
+            XCTAssertEqual(model.radioMode, .none, reason)
+            XCTAssertFalse(model.isUsingLinkTag, reason)
+            XCTAssertEqual(ble.emulatorReads, 1, reason)
+        }
+    }
+
+    func testLinkTagDoesNotStartWhenEmulatorReadbackDiffers() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.corruptSecondChunk = true
+        model.startLinkTag(.text(String(repeating: "a", count: 270)))
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains("verification mismatch") == true)
+        XCTAssertNil(ble.simulationRequest)
+        XCTAssertEqual(model.radioMode, .none)
+    }
+
+    private func checkedTarget(_ model: PM5ViewModel) async throws -> PM5ViewModel.Type2Target {
+        var result: PM5ViewModel.Type2Target?
+        model.checkType2Target { result = $0 }
+        await model.waitForDeviceOperation()
+        return try XCTUnwrap(result)
+    }
+
     private func ndefMemory(_ text: String) -> Data {
         // A 48-byte user area with one short Text record, language en.
         let payload = Data([2, 0x65, 0x6e]) + Data(text.utf8)
@@ -508,6 +824,7 @@ final class PM5AsyncBackupTests: XCTestCase {
         ble.didConfigure = { ready.fulfill() }
         ble.onReady?()
         await fulfillment(of: [ready], timeout: 3)
+        ble.didConfigure = nil
         await model.waitForDeviceOperation()
         XCTAssertTrue(model.canUseRF)
         return (model, ble, dumps, original)
@@ -527,7 +844,10 @@ final class BackupBLE: PM5BLETransport {
     private(set) var traceDownloads = 0
     private(set) var emulator = Data()
     private(set) var emulatorReads = 0
+    private(set) var stopRequests = 0
+    private(set) var simulationStarts = 0
     private(set) var simulationRequest: Data?
+    var didReadEmulator: (() -> Void)?
     private(set) var memoryAtSimulation: Data?
     var corruptSecondChunk = false
     var rejectEmulatorWrite = false
@@ -548,12 +868,18 @@ final class BackupBLE: PM5BLETransport {
     var type2Memory: Data?
     var type2Version: Data?
     var onPageWrite: (() -> Void)?
+    var didReadType2: ((UInt8) -> Void)?
+    var rejectPageWrite: UInt8?
+    var disconnectAfterPageWrite: UInt8?
+    var ignorePageWrites = false
 
-    func configureNTAG215() {
-        type2Version = Data([0, 4, 4, 2, 1, 0, 0x11, 3])
-        var memory = Data(repeating: 0, count: 135 * 4)
-        memory.replaceSubrange(12..<19, with: [0xE1, 0x10, 0x3E, 0, 3, 0, 0xFE])
-        memory[130 * 4 + 7] = 0xFF
+    func configureNTAG215() { configureNTAG(.ntag215) }
+
+    func configureNTAG(_ model: PM5NTAGModel) {
+        type2Version = Data([0, 4, 4, 2, 1, 0, model.rawValue, 3])
+        var memory = Data(repeating: 0, count: model.totalPages * 4)
+        memory.replaceSubrange(12..<19, with: [0xE1, 0x10, model.capacityByte, 0, 3, 0, 0xFE])
+        memory[model.dynamicLockPage * 4 + 7] = 0xFF
         type2Memory = memory
     }
 
@@ -566,6 +892,7 @@ final class BackupBLE: PM5BLETransport {
         let body = Data(data.dropFirst(8).dropLast(2))
         var payload = Data()
         var status: UInt8 = 0
+        var disconnectBeforeReply = false
         switch command {
         case 0x0602:
             guard !rejectEmulatorWrite else { status = 0xFF; break }
@@ -583,8 +910,10 @@ final class BackupBLE: PM5BLETransport {
             payload = emulator.subdata(in: offset..<end)
             if corruptSecondChunk && offset != 0 { payload[0] ^= 1 }
         case 0x0384:
+            simulationStarts += 1
             memoryAtSimulation = emulator
             simulationRequest = body
+        case PM5Command.breakLoop: stopRequests += 1
         case PM5Command.downloadBigBuf: traceDownloads += 1
         case PM5Command.hf14aSniff: hasPrivateTrace = false
         case 0x0621:
@@ -621,11 +950,15 @@ final class BackupBLE: PM5BLETransport {
             } else if frame[0] == 0x60 {
                 let version = type2Version ?? Data()
                 payload = Data([UInt8(version.count + 2), 0, 0, 0]) + version + Data(PM5Wire.le16(PM5Wire.crcA(Array(version))))
+            } else if frame[0] == 0x3C {
+                payload = Data(count: 4)
             } else if frame[0] == 0xA2 {
+                if frame[1] == rejectPageWrite { payload = Data([1, 0, 0, 0, 0]); break }
                 onPageWrite?()
                 pageWrites.append(frame)
+                disconnectBeforeReply = frame[1] == disconnectAfterPageWrite
                 written = true
-                if type2Memory != nil {
+                if type2Memory != nil, !ignorePageWrites {
                     let offset = Int(frame[1]) * 4
                     type2Memory?.replaceSubrange(offset..<(offset + 4), with: frame.dropFirst(2))
                 }
@@ -639,6 +972,7 @@ final class BackupBLE: PM5BLETransport {
                 else if written { bytes.replaceSubrange(0..<4, with: [1, 2, 3, 4]) }
                 bytes.append(contentsOf: PM5Wire.le16(PM5Wire.crcA(Array(bytes))))
                 payload = Data([18, 0, 0, 0]) + bytes
+                didReadType2?(frame[1])
             }
         default: break
         }
@@ -646,6 +980,8 @@ final class BackupBLE: PM5BLETransport {
             + [status, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))
         Task { @MainActor in
             completion(.success(()))
+            if disconnectBeforeReply { self.disconnect(); return }
+            if command == PM5EmulatorImage.memget { self.didReadEmulator?() }
             if command == PM5Wire.Command.status {
                 let text = Data([0, 0]) + Data("traceLen=10".utf8)
                 self.onBytes?(Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(text.count) | 0x8000)

@@ -24,7 +24,8 @@ public enum PM5FeatureError: Error, LocalizedError, Equatable {
         case .invalidHex: return "Enter an even number of hexadecimal characters (00–FF)."
         case .invalidLength: return "Unexpected or unsupported payload length."
         case .invalidResponse(let text): return text
-        case .memoryAccessDenied: return "This write is outside user data pages or cannot be verified safely."
+        case .memoryAccessDenied:
+            return "This tag can’t be written here. It may be locked, protected by a password, or a model this app doesn’t write to."
         case .badChecksum: return "Tag response CRC is invalid."
         }
     }
@@ -182,6 +183,12 @@ public enum PM5TypeA {
         guard (4...225).contains(page), data.count == 4 else { throw PM5FeatureError.memoryAccessDenied }
         return try exchange(Data([0xA2, page]) + data)
     }
+
+    /// The read-only marking and the lock bits. The tag can only add bits here, never clear them.
+    static func writeLockPage(_ page: Int, data: Data, model: PM5NTAGModel) throws -> Data {
+        guard [2, 3, model.dynamicLockPage].contains(page), data.count == 4 else { throw PM5FeatureError.memoryAccessDenied }
+        return try exchange(Data([0xA2, UInt8(page)]) + data)
+    }
 }
 
 public struct PM5TypeAResponse: Equatable {
@@ -203,6 +210,13 @@ public struct PM5TypeAResponse: Equatable {
             throw PM5FeatureError.invalidResponse("GET_VERSION must return 8 bytes and a valid CRC-A")
         }
         return Data(bytes.prefix(8))
+    }
+
+    func type2Signature() throws -> Data {
+        guard selection == 0, bytes.count == 34, PM5Wire.crcA(Array(bytes)) == 0 else {
+            throw PM5FeatureError.invalidResponse("READ_SIG must return 32 bytes and a valid CRC-A")
+        }
+        return Data(bytes.prefix(32))
     }
 
     public func type2ReadData() throws -> Data {
@@ -388,8 +402,13 @@ public enum PM5NDEF {
                     "irdaobex://", "file://", "urn:epc:id:", "urn:epc:tag:", "urn:epc:pat:",
                     "urn:epc:raw:", "urn:epc:", "urn:nfc:"]
 
-    /// Locate NFC Type 2 NDEF TLV in the memory of user pages (starting at 4).
+    /// The records in the memory of user pages (starting at 4).
     public static func parseType2(_ data: Data) throws -> [PM5NDEFRecord] {
+        try type2Message(data).map(parseMessage) ?? []
+    }
+
+    /// The raw message in the memory of user pages. Nil when there is no NDEF TLV, empty when it holds nothing.
+    static func type2Message(_ data: Data) throws -> Data? {
         let octets = Array(data)
         var pos = 0
         while pos < octets.count {
@@ -403,10 +422,10 @@ public enum PM5NDEF {
                 length = Int(octets[pos]) << 8 | Int(octets[pos+1]); pos += 2
             }
             guard length >= 0 && length <= octets.count - pos else { throw PM5FeatureError.invalidLength }
-            if type == 0x03 { return try parseMessage(Data(octets[pos..<pos+length])) }
+            if type == 0x03 { return Data(octets[pos..<pos+length]) }
             pos += length
         }
-        return []
+        return nil
     }
 
     public static func parseMessage(_ message: Data) throws -> [PM5NDEFRecord] {
@@ -474,6 +493,8 @@ public enum PM5NDEF {
                     throw PM5FeatureError.invalidResponse("Invalid NDEF URI encoding")
                 }
                 value = prefixes[code] + suffix
+            } else if tnf == 2 && rawType == wifiType, let network = wifiNetworkName(content) {
+                value = "Wi-Fi network “\(network)”"
             }
             records.append(PM5NDEFRecord(id: records.count, type: rawType, value: value))
             if header & 0x40 != 0 {

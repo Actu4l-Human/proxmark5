@@ -40,9 +40,118 @@ final class PM5IdentifyTests: XCTestCase {
         await model.waitForDeviceOperation()
         XCTAssertNil(model.errorText)
         XCTAssertEqual(model.lastTypeV?.uid, "E022334455667788")
+        XCTAssertEqual(model.lastTypeVDetails?.memoryBytes, 64)
         XCTAssertEqual(model.tagFoundCount, 1)
         XCTAssertEqual(Array(ble.commands.dropFirst(baseline)), [
-            PM5TypeA.reader, PM5Command.hf15Command, PM5TypeA.reader, PM5Command.hf15Command, PM5Command.hfDropField
+            PM5TypeA.reader, PM5Command.hf15Command, PM5TypeA.reader, PM5Command.hf15Command, PM5Command.hf15Command,
+            PM5Command.hfDropField
+        ])
+    }
+
+    func testFindsOnlySupportedAdditionalCardFamiliesInOrder() async throws {
+        let cases: [(PM5OtherCard.Family, Data, String, [PM5OtherCard.Family])] = [
+            (.typeB, Data([1, 2, 3, 4]) + Data(count: 6) + [4] + Data(count: 9), "01020304", [.typeB]),
+            (.srx, Data([8, 7, 6, 5, 4, 3, 2, 0xD0]) + Data(count: 2) + [8] + Data(count: 9),
+             "D002030405060708", [.typeB, .srx]),
+            (.felica, Data([1, 0x2E, 3, 4, 5, 6, 7, 8]) + Data(count: 26), "012E030405060708", [.felica]),
+            (.iclass, Data([1, 9, 8, 7, 6, 0xF9, 0xFF, 0x12, 0xE0]) + Data(count: 40), "09080706F9FF12E0", [.iclass])
+        ]
+        for (family, bytes, id, expectedProbes) in cases {
+            let ble = IdentifyBLE(readerReplies: [.miss], supportsTypeV: true, otherFamily: family)
+            ble.typeVReplies = [(-4, Data())]
+            ble.otherReply = { $0 == family ? (0, bytes) : (-4, Data()) }
+            let model = try await connected(using: ble)
+            let baseline = ble.commands.count
+            model.identifyUntilFound()
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(model.lastOtherCard?.family, family)
+            XCTAssertEqual(model.lastOtherCard?.id, id)
+            XCTAssertEqual(model.tagFoundCount, 1)
+            XCTAssertNil(model.errorText)
+            XCTAssertEqual(ble.otherProbes, expectedProbes)
+            XCTAssertEqual(Array(ble.commands.dropFirst(baseline)),
+                           [PM5TypeA.reader, PM5Command.hf15Command] + expectedProbes.map(\.command) + [PM5Command.hfDropField])
+        }
+    }
+
+    func testBothTypeAScanModesPublishNTAGDetailsAndDropField() async throws {
+        for handsFree in [false, true] {
+            let ble = IdentifyBLE(readerReplies: [.ntag, .ntag])
+            let model = try await connected(using: ble)
+            let baseline = ble.commands.count
+            if handsFree { model.identifyUntilFound() } else { model.scanISO14443A() }
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(model.lastTag?.uid, "04112233445566")
+            XCTAssertEqual(model.lastTagDetails?.model, "NTAG215")
+            XCTAssertEqual(model.lastTagDetails?.memoryBytes, 496)
+            XCTAssertEqual(model.lastTagDetails?.writing, .open)
+            XCTAssertEqual(model.lastTagDetails?.hasValidSignature, false)
+            XCTAssertEqual(model.tagFoundCount, 1)
+            XCTAssertNil(model.errorText)
+            XCTAssertEqual(Array(ble.commands.dropFirst(baseline)),
+                           Array(repeating: PM5TypeA.reader, count: 6) + [PM5Command.hfDropField])
+        }
+    }
+
+    func testDetailsFailureClearsOldDetailsAndPreservesTheFoundTag() async throws {
+        for handsFree in [false, true] {
+            let ble = IdentifyBLE(readerReplies: [.ntag, .ntag, .ntag, .miss])
+            let model = try await connected(using: ble)
+            model.scanISO14443A()
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(model.lastTagDetails?.model, "NTAG215")
+
+            if handsFree { model.identifyUntilFound() } else { model.scanISO14443A() }
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(model.lastTag?.uid, "04112233445566")
+            XCTAssertNil(model.lastTagDetails)
+            XCTAssertNil(model.errorText)
+            XCTAssertEqual(model.tagFoundCount, 2)
+            XCTAssertTrue(model.logs.contains { $0.contains("Tag details weren’t available") })
+            XCTAssertEqual(ble.commands.last, PM5Command.hfDropField)
+        }
+    }
+
+    func testNewSearchClearsEarlierResultsAndStopDiscardsAnInFlightCard() async throws {
+        let held = expectation(description: "ISO 14443-B probe in flight")
+        let ble = IdentifyBLE(readerReplies: [.tag, .miss, .miss], supportsTypeV: true, otherFamily: .typeB)
+        ble.typeVReplies = [(0, Self.inventory), (-4, Data()), (-4, Data())]
+        let model = try await connected(using: ble)
+        model.scanISO14443A()
+        await model.waitForDeviceOperation()
+        model.scanISO15693()
+        await model.waitForDeviceOperation()
+        XCTAssertNotNil(model.lastTag)
+        XCTAssertNotNil(model.lastTypeV)
+        XCTAssertNotNil(model.lastTypeVDetails)
+
+        let card = Data([1, 2, 3, 4]) + Data(count: 6) + [4] + Data(count: 9)
+        ble.otherReply = { _ in (0, card) }
+        model.identifyUntilFound()
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(model.lastOtherCard?.family, .typeB)
+        XCTAssertNil(model.lastTag)
+        XCTAssertNil(model.lastTagDetails)
+        XCTAssertNil(model.lastTypeV)
+        XCTAssertNil(model.lastTypeVDetails)
+
+        let baseline = ble.commands.count
+        ble.holdOther = { held.fulfill() }
+        model.identifyUntilFound()
+        await fulfillment(of: [held], timeout: 2)
+        XCTAssertNil(model.lastOtherCard)
+        model.stopLongOperation()
+        XCTAssertEqual(model.sessionStatus.stop, .stopping)
+        try XCTUnwrap(ble.releaseHeldOther)()
+        await model.waitForDeviceOperation()
+
+        XCTAssertFalse(model.isIdentifying)
+        XCTAssertTrue(model.isConnected)
+        XCTAssertNil(model.errorText)
+        XCTAssertNil(model.lastOtherCard)
+        XCTAssertEqual(model.tagFoundCount, 3)
+        XCTAssertEqual(Array(ble.commands.dropFirst(baseline)), [
+            PM5TypeA.reader, PM5Command.hf15Command, PM5OtherCard.Family.typeB.command, PM5Command.hfDropField
         ])
     }
 
@@ -145,7 +254,7 @@ final class PM5IdentifyTests: XCTestCase {
 @MainActor
 private final class IdentifyBLE: PM5BLETransport {
     enum ReaderReply {
-        case miss, tag
+        case miss, tag, ntag
         case hold(() -> Void)
     }
 
@@ -161,10 +270,16 @@ private final class IdentifyBLE: PM5BLETransport {
     private var readerReplies: [ReaderReply]
     var typeVReplies: [(status: Int8, payload: Data)] = []
     private let supportsTypeV: Bool
+    private let otherFamily: PM5OtherCard.Family?
+    private(set) var otherProbes: [PM5OtherCard.Family] = []
+    private(set) var releaseHeldOther: (() -> Void)?
+    var otherReply: (PM5OtherCard.Family) -> (Int8, Data) = { _ in (-4, Data()) }
+    var holdOther: (() -> Void)?
 
-    init(readerReplies: [ReaderReply] = [], supportsTypeV: Bool = false) {
+    init(readerReplies: [ReaderReply] = [], supportsTypeV: Bool = false, otherFamily: PM5OtherCard.Family? = nil) {
         self.readerReplies = readerReplies
         self.supportsTypeV = supportsTypeV
+        self.otherFamily = otherFamily
     }
 
     func scan() {}
@@ -186,16 +301,39 @@ private final class IdentifyBLE: PM5BLETransport {
             let text = Data("OS.... build-gc1dc5df9e-suspect".utf8)
             payload = Data(PM5Wire.le32(1) + PM5Wire.le32(1) + PM5Wire.le32(UInt32(text.count))) + text
         case PM5Command.capabilities:
-            // Use the v13 PM5 settings fixture with optional Type V support (bit 16).
-            payload = Data([13, 0, 0, 0, 0, 4, 0x32, 6, 0, 0x86, 0xff, supportsTypeV ? 0xbf : 0xbe,
-                            0x3c, 0xe0, 0x0f, 0, 0x20, 2])
+            let otherBits: UInt32
+            switch otherFamily {
+            case .typeB, .srx: otherBits = 1 << 15
+            case .felica: otherBits = 1 << 17
+            case .iclass: otherBits = 1 << 19
+            case nil: otherBits = 0
+            }
+            let flags: UInt32 = 0x3CB4_7F86 | (supportsTypeV ? 1 << 16 : 0) | otherBits
+            payload = Data([13, 0, 0, 0, 0, 4, 0x32, 6, 0] + PM5Wire.le32(flags) + [0xe0, 0x0f, 0, 0x20, 2])
         case 0x011A:
             payload = Data()
         case PM5Command.battery:
             payload = batteryPayload
         case PM5TypeA.reader:
-            sendReaderReply(completion: completion)
-            return
+            let raw = data.dropFirst(24).dropLast(2)
+            if let opcode = raw.first {
+                let bytes: Data
+                switch opcode {
+                case 0x60: bytes = Data([0, 4, 4, 2, 1, 0, 0x11, 3])
+                case 0x30: bytes = raw.dropFirst().first == 0
+                    ? Data(count: 12) + [0xE1, 0x10, 0x3E, 0] : Data(count: 7) + [0xFF] + Data(count: 8)
+                case 0x3C: bytes = Data(count: 32)
+                default: completion(.failure(CocoaError(.featureUnsupported))); return
+                }
+                let crc = PM5Wire.le16(PM5Wire.crcA(Array(bytes)))
+                payload = Data(PM5Wire.le16(UInt16(bytes.count + crc.count)) + [0, 0]) + bytes + crc
+            } else {
+                sendReaderReply(completion: completion)
+                return
+            }
+        case PM5Command.hf15Command where supportsTypeV && data[12] == 0x2B:
+            let bytes = Data([0, 4, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0xE0, 15, 3])
+            payload = bytes + Data(PM5Wire.le16(PM5TypeV.crc(bytes)))
         case PM5Command.hf15Command where supportsTypeV && !typeVReplies.isEmpty:
             let response = typeVReplies.removeFirst()
             completion(.success(()))
@@ -205,7 +343,22 @@ private final class IdentifyBLE: PM5BLETransport {
             completion(.success(())) // This control has no reply.
             return
         default:
-            completion(.failure(CocoaError(.featureUnsupported)))
+            guard let family = PM5OtherCard.Family.allCases.first(where: {
+                $0.command == command && $0.payload.elementsEqual(data.dropFirst(8).dropLast(2))
+            }) else {
+                completion(.failure(CocoaError(.featureUnsupported)))
+                return
+            }
+            otherProbes.append(family)
+            let (status, bytes) = otherReply(family)
+            completion(.success(()))
+            if let holdOther {
+                releaseHeldOther = { [weak self] in self?.reply(command, payload: bytes, status: status) }
+                self.holdOther = nil
+                holdOther()
+            } else {
+                reply(command, payload: bytes, status: status)
+            }
             return
         }
         completion(.success(()))
@@ -227,11 +380,17 @@ private final class IdentifyBLE: PM5BLETransport {
             return
         }
         let payload: Data
-        switch readerReplies.removeFirst() {
+        let response = readerReplies.removeFirst()
+        switch response {
         case .miss:
             payload = Self.miss
-        case .tag:
-            payload = Self.tag
+        case .tag, .ntag:
+            var card = Data(count: 19)
+            card.replaceSubrange(0..<7, with: [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66])
+            card[10] = 7
+            card[11] = 0x44
+            if case .tag = response { card[13] = 0x08 }
+            payload = Data([19, 0, 1, 0]) + card
         case .hold(let didHold):
             // Complete the write but keep the response in flight until the test releases it.
             releaseHeldMiss = { [weak self] in
@@ -253,13 +412,6 @@ private final class IdentifyBLE: PM5BLETransport {
     }
 
     private static let miss = Data([0, 0, 0, 0]) // Empty iso14a_raw_resp_t (selection = 0).
-    private static let tag: Data = {
-        var card = [UInt8](repeating: 0, count: 271)
-        card[0...6] = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
-        card[10] = 7
-        card[11] = 0x44
-        return Data(PM5Wire.le16(UInt16(card.count)) + [2, 0] + card)
-    }()
 }
 
 @MainActor

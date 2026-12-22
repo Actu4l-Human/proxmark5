@@ -3,9 +3,9 @@ import PM5Wire
 
 /// A PM5 Companion JSON memory export. Captures made on the Mac are saved in the same format.
 public struct MemoryFile: Codable, Equatable, Sendable {
-    private static let maximumMemoryBytes = 1024 * 1024
+    static let maximumMemoryBytes = 1024 * 1024
     private static let maximumPhotoBytes = 256 * 1024
-    // Allow Companion's escaped base64 for both fields, but never load the photo into the model.
+    // Allow Companion's escaped base64 for both fields.
     public static let maximumFileBytes = ((maximumMemoryBytes + 2) / 3 + (maximumPhotoBytes + 2) / 3) * 8
         + maximumMemoryBytes * 6 + 1_024
 
@@ -17,18 +17,49 @@ public struct MemoryFile: Codable, Equatable, Sendable {
     public let createdAt: Date
     public let notes: String
     public let collection: String?
+    public let photoJPEG: Data?
     private let unreadSectors: [Int]?
 
     public init(_ capture: PM5TagIO.Capture, createdAt: Date = Date()) {
-        id = UUID()
-        name = capture.name
-        family = capture.family
-        uid = capture.uid
-        bytes = capture.bytes
+        self.init(name: capture.name, family: capture.family, uid: capture.uid, bytes: capture.bytes,
+                  createdAt: createdAt, notes: capture.notes, unreadSectors: capture.unreadSectors)
+    }
+
+    init(binary bytes: Data, filename: String) {
+        self.init(name: String(filename.prefix(120)), family: "Imported binary", uid: "Unknown", bytes: bytes,
+                  createdAt: Date(), notes: "")
+    }
+
+    private init(id: UUID = UUID(), name: String, family: String, uid: String, bytes: Data, createdAt: Date,
+                 notes: String, collection: String? = nil, photoJPEG: Data? = nil, unreadSectors: [Int]? = nil) {
+        self.id = id
+        self.name = name
+        self.family = family
+        self.uid = uid
+        self.bytes = bytes
         self.createdAt = createdAt
-        notes = capture.notes
-        collection = nil
-        unreadSectors = capture.unreadSectors
+        self.notes = notes
+        self.collection = collection
+        self.photoJPEG = photoJPEG
+        self.unreadSectors = unreadSectors
+    }
+
+    func withMetadata(id: UUID, name: String, notes: String, collection: String?) -> Self {
+        Self(id: id, name: name, family: family, uid: uid, bytes: bytes, createdAt: createdAt, notes: notes,
+             collection: collection, photoJPEG: photoJPEG, unreadSectors: unreadSectors)
+    }
+
+    func withoutClassicKeys() -> Self {
+        guard let classicSize else { return self }
+        var safeBytes = bytes
+        for sector in 0..<classicSize.sectorCount {
+            let end = classicSize.byteRange(sector: sector).upperBound
+            for index in (end - 16)..<(end - 10) where safeBytes[index] != 0 { safeBytes[index] = 0 }
+            for index in (end - 6)..<end where safeBytes[index] != 0 { safeBytes[index] = 0 }
+        }
+        if safeBytes == bytes { return self }
+        return Self(id: id, name: name, family: family, uid: uid, bytes: safeBytes, createdAt: createdAt, notes: notes,
+                    collection: collection, photoJPEG: photoJPEG, unreadSectors: unreadSectors)
     }
 
     public static func open(_ url: URL) throws -> Self {
@@ -39,12 +70,18 @@ public struct MemoryFile: Codable, Equatable, Sendable {
 
     public static func decode(_ data: Data) throws -> Self {
         guard data.count <= maximumFileBytes,
-              let memory = try? JSONDecoder().decode(Self.self, from: data),
-              (1...maximumMemoryBytes).contains(memory.bytes.count), memory.name.count <= 120,
-              memory.family.count <= 80, memory.uid.count <= 128, memory.notes.count <= 2_048,
-              (memory.collection?.utf8.count ?? 0) <= 80, memory.metadataBytes <= maximumMemoryBytes,
-              memory.createdAt.timeIntervalSinceReferenceDate.isFinite else { throw DesktopError.invalidMemory }
+              let memory = try? JSONDecoder().decode(Self.self, from: data) else { throw DesktopError.invalidMemory }
+        try memory.validate()
         return memory
+    }
+
+    func validate() throws {
+        guard (1...Self.maximumMemoryBytes).contains(bytes.count), name.count <= 120,
+              family.count <= 80, uid.count <= 128, notes.count <= 2_048,
+              (collection?.utf8.count ?? 0) <= 80, metadataBytes <= Self.maximumMemoryBytes,
+              (photoJPEG?.count ?? 0) <= Self.maximumPhotoBytes,
+              (unreadSectors?.count ?? 0) <= 40, unreadSectors?.allSatisfy((0..<40).contains) != false,
+              createdAt.timeIntervalSinceReferenceDate.isFinite else { throw DesktopError.invalidMemory }
     }
 
     /// The JSON the iPhone app imports.

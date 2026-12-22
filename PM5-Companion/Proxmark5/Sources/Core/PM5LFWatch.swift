@@ -43,7 +43,10 @@ extension PM5LFTagParser {
         let line = PM5LogRedactor.strippingANSI(debugString).trimmingCharacters(in: .whitespacesAndNewlines)
         let pattern: NSRegularExpression
         switch format {
-        case .em410x: return em410xID(line).map { PM5LFTag(format: format, id: $0, detail: nil) }
+        case .em410x:
+            // Electra fobs and 128-bit frames carry data after the ID, so the ID alone isn't the whole fob.
+            let holdsMore = line.contains("Electra") || line.contains("128b frame")
+            return em410xID(line).map { PM5LFTag(format: format, id: $0, detail: holdsMore ? "Holds more data than this ID" : nil) }
         case .hid: pattern = hidPattern
         case .awid: pattern = awidPattern
         case .ioProx: pattern = ioPattern

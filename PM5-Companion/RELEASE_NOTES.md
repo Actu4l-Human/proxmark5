@@ -1,3 +1,31 @@
+# PM5 1.5.0 (build 16) — 21 December 2026
+
+Tags can now be used, copied and put back with far less hand work, on the iPhone and on the Mac.
+
+- **Put a copy back on a tag.** Every write already saved the tag's memory first. A saved copy can now be written back to its tag, or its content to another tag of a different size. A single saved page goes only to the tag it came from.
+- **Lock a tag for good.** An NTAG213, 215 or 216 can be made read-only permanently. The app checks the model first, refuses a tag whose password covers the lock pages, and can finish a lock that was interrupted.
+- **Know what is on the PM5.** A found tag is named by model, with its memory size, whether it is locked or needs a password, and whether NXP's factory signature matches its UID. A missing match is a sign of a copy, not proof of one.
+- **More kinds of cards.** ISO 14443-B, ST25TB or SRx, FeliCa and iCLASS or PicoPass cards are recognised, alongside DESFire and other smart cards. These are named, not read.
+- **Write more kinds of tags.** Link, text, phone, email, map and Wi-Fi tags. iPhones ignore Wi-Fi tags; Android phones offer to join. Anyone who reads a Wi-Fi tag can see its password.
+- **Copy a 125 kHz fob.** An EM410x or HID Prox ID can be written to a T5577 blank, then read back to check. The app refuses while the original still answers, and fobs that hold more than their ID.
+- **Use the PM5 as a tag.** Type a link or text and a phone that touches the PM5 opens it, without a saved tag first. The PM5 uses a new random ID each time.
+- **Open files directly on the iPhone.** A firmware image, a module image or a tag export that arrives by AirDrop or from Files opens in the app and asks before anything is imported or selected.
+- **Mac: write a stack of tags.** A CSV or TSV file becomes a batch: each row goes onto its own tag, with a backup, a check and a results list you can export.
+- **Mac: a tag library and more tools.** Keep reads and found IDs in a library, and open the automatic backups beside it. Measure the antenna, capture traffic between a reader and a card, and emulate a saved tag.
+- **Mac: the official Proxmark client.** Five read-only commands of the client built by the updater, with hidden tag identifiers. After Stop or an error the PM5 is reset to idle.
+- **Mac: news about firmware.** Once a day, with a trusted folder, the app asks GitHub whether newer reviewed firmware or a newer official release exists. It installs only reviewed firmware.
+
+Earlier versions since 1.0.0:
+
+- **1.4.0:** the redesigned Mac app. It uses a PM5 over USB to find, read and write tags, prepares firmware for the iPhone, compares tag memory and installs updates with each step shown.
+- **1.3.0:** USB ports are found on Linux too, and the device checklist lists the checks still to be made on real hardware.
+- **1.2.0:** writes beyond page 15 on NTAG213, 215 and 216; links and text written as a proper message; MIFARE Classic reads with one known key; a saved tag loaded into the PM5 emulator; watches for HID Prox, AWID and IO Prox.
+- **1.1.0:** paged traces, a scan history of 100 sessions, a pasted OS digest check, antenna baselines kept across reconnects, a 2,000-line log, one reconnect on return, warnings that don't rely on colour, and on the Mac the toolchain and drift reports, a complete comparison, and a notice when USB devices change.
+- **1.0.1:** a drift check that fails when sources were never fetched, clearer updater exits, cancelling safe Mac operations, and one version for both apps.
+
+Not one of these tag features has been tried on a real tag yet. They are built against the reviewed firmware source and tested with a simulated PM5. Start with a spare NTAG and the [device checklist](DEVICE_CHECKLIST.md). Neither the console nor a typed command can recover keys: the Mac console has no typed commands at all.
+
+---
 # PM5 Companion 1.0.0 (build 10) — local release candidate
 
 This build combines the 0.6–1.0 roadmap in one upgrade from 0.5.0. There are no intermediate installation steps.

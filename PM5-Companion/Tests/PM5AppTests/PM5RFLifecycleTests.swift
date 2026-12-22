@@ -193,6 +193,61 @@ final class PM5RFLifecycleTests: XCTestCase {
         XCTAssertEqual(model.sessionStatus.title, "Ready for RF")
     }
 
+    func testFobCopyWritesOnceAndReadsTheBlankBack() async throws {
+        let (model, ble) = await readyModel()
+        let identifier = String(repeating: "ab", count: 5)
+        let fob = try XCTUnwrap(PM5LFTagParser.tag("TAG ID: \(identifier) (93821)", format: .hid))
+        /// The blank answers only once the ID has been written. Nothing is on the PM5 before that.
+        var written = false
+        ble.onWatch = { [weak ble] in
+            guard written else { return }
+            ble?.deliver(PM5Wire.Command.debugPrintString, payload: Data([0, 0]) + Data("TAG ID: \(identifier) (93821)".utf8))
+        }
+        ble.onClone = { written = true }
+        model.copyLFTag(fob)
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(ble.commands.filter { $0 == PM5LFCopy.hid }.count, 1)
+        // The read before the write saw nothing, and the one after it saw the blank with the ID.
+        XCTAssertEqual(model.tagWriteNotice, "Copied. The blank now answers with the same ID.")
+        XCTAssertTrue(model.errorText == nil, model.errorText ?? "")
+        XCTAssertEqual(model.radioMode, .none, "The copy's watch must not leave the radio on")
+        // The ping ends the watch and proves the PM5 is idle; the operation's usual field-off follows it.
+        XCTAssertEqual(ble.commands.suffix(2), [PM5Wire.Command.ping, PM5Command.hfDropField])
+        XCTAssertEqual(ble.commands.filter { $0 == PM5Command.breakLoop }.count, 2, "Each fob read ends its watch")
+    }
+
+    func testFobCopyRefusesWhileTheOriginalStillAnswers() async throws {
+        let (model, ble) = await readyModel()
+        let fob = try XCTUnwrap(PM5LFTagParser.tag("TAG ID: abcdeabcde (93821)", format: .hid))
+        ble.onWatch = { [weak ble] in
+            ble?.deliver(PM5Wire.Command.debugPrintString, payload: Data([0, 0]) + Data("TAG ID: abcdeabcde (93821)".utf8))
+        }
+        model.copyLFTag(fob)
+        await model.waitForDeviceOperation()
+        XCTAssertFalse(ble.commands.contains(PM5LFCopy.hid), "Nothing may be written while the original is in place")
+        XCTAssertTrue(model.errorText?.contains("Take the original away") == true)
+        XCTAssertEqual(model.radioMode, .none)
+    }
+
+    func testFobCopyReportsABlankThatDidNotTakeTheID() async throws {
+        for (answer, expected) in [("0000000000", "different ID"), (nil as String?, "doesn’t answer")] {
+            let (model, ble) = await readyModel()
+            let fob = try XCTUnwrap(PM5LFTagParser.tag("TAG ID: abcdeabcde (93821)", format: .hid))
+            var written = false
+            ble.onWatch = { [weak ble] in
+                guard written, let answer else { return }
+                ble?.deliver(PM5Wire.Command.debugPrintString, payload: Data([0, 0]) + Data("TAG ID: \(answer) (1)".utf8))
+            }
+            ble.onClone = { written = true }
+            model.copyLFTag(fob)
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(ble.commands.filter { $0 == PM5LFCopy.hid }.count, 1)
+            XCTAssertTrue(model.errorText?.contains(expected) == true, model.errorText ?? "no error")
+            XCTAssertNil(model.tagWriteNotice)
+            XCTAssertEqual(model.radioMode, .none)
+        }
+    }
+
     func testSessionStatusOffersStopForEveryLongRadioMode() async {
         let (model, _) = await readyModel()
         let starts: [(PM5ViewModel.RadioMode, () -> Void)] = [
@@ -533,6 +588,9 @@ private final class LifecycleBLE: PM5BLETransport {
     var holdPong = false
     /// Status byte of ping replies; non-zero fails the Stop handshake without a link loss.
     var pongStatus: UInt8 = 0
+    /// Called when a 125 kHz watch starts, and when the fob clone command arrives.
+    var onWatch: (() -> Void)?
+    var onClone: (() -> Void)?
     var didHoldPong: (() -> Void)?
     private var pendingWrite: (() -> Void)?
     private var pendingPong: Data?
@@ -557,6 +615,8 @@ private final class LifecycleBLE: PM5BLETransport {
         let body = Data(data.dropFirst(8).dropLast(2))
         let finish = { [self] in
             completion(.success(()))
+            if command == PM5LFCopy.hid || command == PM5LFCopy.em410x { onClone?() }
+            if [PM5Command.lfEM410xWatch, 0x020B, 0x021A, 0x0221].contains(command) { onWatch?() }
             var payload = Data()
             switch command {
             case PM5Wire.Command.ping: payload = body

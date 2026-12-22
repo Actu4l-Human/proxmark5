@@ -34,9 +34,10 @@ enum PM5UITestFixture {
                                    dumpLocation: { directory.appendingPathComponent("pm5-dumps.json") })
         let defaults = UserDefaults(suiteName: "PM5UITests-" + UUID().uuidString)!
         if process.environment["PM5_UI_LOCKED"] == "1" { defaults.set(true, forKey: "PM5AppLockEnabled") }
+        let otherCard = PM5OtherCard.Family.allCases.first { $0.name == process.environment["PM5_UI_OTHER_CARD"] }
         return PM5ViewModel(ble: FixtureBLE(simulatesSession: fixture == "session",
                                            dropsOnStop: process.environment["PM5_UI_DROP_ON_STOP"] == "1",
-                                           reportsBWM: process.environment["PM5_UI_BWM"] == "1"),
+                                           reportsBWM: process.environment["PM5_UI_BWM"] == "1", otherCard: otherCard),
                             wifi: FixtureWiFi(), vault: vault, defaults: defaults)
     }
 }
@@ -46,13 +47,15 @@ private final class FixtureBLE: PM5BLETransport {
     private let simulatesSession: Bool
     private let dropsOnStop: Bool
     private let reportsBWM: Bool
+    private let otherCard: PM5OtherCard.Family?
     private let deviceID = UUID(uuidString: "00000000-0000-0000-0000-000000000005")!
     private var connected = false
     private var emulatorCleared = false
-    init(simulatesSession: Bool, dropsOnStop: Bool, reportsBWM: Bool) {
+    init(simulatesSession: Bool, dropsOnStop: Bool, reportsBWM: Bool, otherCard: PM5OtherCard.Family?) {
         self.simulatesSession = simulatesSession
         self.dropsOnStop = dropsOnStop
         self.reportsBWM = reportsBWM
+        self.otherCard = otherCard
     }
     var onDevicesChange: (([PM5BLECentral.NearbyDevice]) -> Void)?
     var onStateChange: ((PM5BLECentral.ConnectionState) -> Void)?
@@ -85,6 +88,7 @@ private final class FixtureBLE: PM5BLETransport {
         completion(.success(()))
         if dropsOnStop && command == PM5Command.breakLoop { disconnect(); return }
         let payload: Data
+        var status: UInt8 = 0
         switch command {
         case PM5Wire.Command.ping: payload = Data(data.dropFirst(8).dropLast(2))
         case PM5Wire.Command.version:
@@ -107,13 +111,15 @@ private final class FixtureBLE: PM5BLETransport {
         case PM5EmulatorImage.memget:
             payload = Data(repeating: emulatorCleared ? 0 : 1, count: Int(data[10]) * Int(data[11]))
         case PM5TypeA.reader:
+            if otherCard != nil { payload = Data(count: 4); break }
             var card = [UInt8](repeating: 0, count: 271)
             card[0...6] = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
             card[10] = 7
             card[11] = 0x44
             payload = Data(PM5Wire.le16(271) + [2, 0] + card)
         case PM5Command.hf15Command:
-            payload = Data([0, 1, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0xE0, 0xEE, 0x28])
+            if otherCard != nil || data[12] == 0x2B { status = 0xFC; payload = Data() }
+            else { payload = Data([0, 1, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0xE0, 0xEE, 0x28]) }
         case PM5BWMAutoOff.command: payload = Data([1, 0x2C, 0x01, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 1, 1])
         case PM5PowerSave.command, PM5BWMPowerSave.command: payload = Data([1])
         case PM5BWMWiFiSleep.command: payload = Data([1, 0xFF])
@@ -126,10 +132,26 @@ private final class FixtureBLE: PM5BLETransport {
         case PM5Command.lfEM410xWatch, PM5LFFormat.hid.command, PM5LFFormat.awid.command, PM5LFFormat.ioProx.command,
              PM5Command.hf14aSniff, PM5Command.hf14aSimulate,
              PM5Command.breakLoop, PM5Command.hfDropField: return
+        case PM5OtherCard.Family.typeB.command, PM5OtherCard.Family.felica.command, PM5OtherCard.Family.iclass.command:
+            if let otherCard, otherCard.command == command, otherCard.payload.elementsEqual(data.dropFirst(8).dropLast(2)) {
+                payload = otherCardPayload(otherCard)
+            } else {
+                status = 0xFC
+                payload = Data()
+            }
         default: payload = Data()
         }
         onBytes?(Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(payload.count) | 0x8000)
-            + [0, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC)))
+            + [status, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC)))
+    }
+
+    private func otherCardPayload(_ family: PM5OtherCard.Family) -> Data {
+        switch family {
+        case .typeB: return Data([1, 2, 3, 4]) + Data(count: 6) + [4] + Data(count: 9)
+        case .srx: return Data([8, 7, 6, 5, 4, 3, 2, 0xD0]) + Data(count: 2) + [8] + Data(count: 9)
+        case .felica: return Data([1, 0x2E, 3, 4, 5, 6, 7, 8]) + Data(count: 26)
+        case .iclass: return Data([1, 9, 8, 7, 6, 0xF9, 0xFF, 0x12, 0xE0]) + Data(count: 40)
+        }
     }
 }
 

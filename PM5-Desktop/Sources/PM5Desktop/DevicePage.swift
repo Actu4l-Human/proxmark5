@@ -11,6 +11,9 @@ struct DevicePage: View {
     var body: some View {
         // The PM5 restarts during an update, so "No PM5 connected" would be alarming and wrong.
         if model.activity?.update == nil {
+            if !model.demo, let checkout = model.checkout, model.news.checkout == checkout {
+                firmwareNotice(model.news.notice)
+            }
             WorkbenchSection {
                 headline
                 if let check = model.check { PartsTable(parts: check.parts) }
@@ -20,6 +23,24 @@ struct DevicePage: View {
             }
             if !model.verification.isEmpty { verification }
             if let check = model.check { details(check) }
+        }
+    }
+
+    @ViewBuilder private func firmwareNotice(_ notice: DesktopFirmwareNews.Notice) -> some View {
+        if !notice.isEmpty {
+            WorkbenchSection(title: "Firmware news") {
+                if notice.reviewedUpdate != nil {
+                    Text("Newer reviewed firmware is available. Update your firmware folder to use it.")
+                }
+                if let release = notice.officialRelease {
+                    Text("Official release \(release.tag) is newer than your folder’s review. It isn’t ready to install here.")
+                }
+                HStack {
+                    Button("View Firmware") { model.page = .firmware }
+                    Button("Dismiss") { model.news.dismissNotice() }
+                        .accessibilityLabel("Dismiss firmware notice")
+                }
+            }
         }
     }
 

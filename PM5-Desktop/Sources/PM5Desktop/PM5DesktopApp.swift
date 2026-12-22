@@ -80,7 +80,7 @@ private struct DesktopCommands: Commands {
         CommandGroup(before: .sidebar) {
             ForEach(Array(DesktopModel.Page.allCases.enumerated()), id: \.element) { index, page in
                 Button(page.rawValue) { model.page = page }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                    .keyboardShortcut(KeyEquivalent(Character("\((index + 1) % 10)")))
             }
             Divider()
         }
@@ -108,9 +108,13 @@ private struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(DesktopModel.Page.allCases, selection: Binding<DesktopModel.Page?>(
-                get: { model.page }, set: { if let page = $0 { model.page = page } })) { page in
-                Label(page.rawValue, systemImage: page.icon).tag(page)
+            List(selection: Binding<DesktopModel.Page?>(
+                get: { model.page }, set: { if let page = $0 { model.page = page } })) {
+                ForEach(DesktopModel.Page.groups, id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(group.pages) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                    }
+                }
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
@@ -119,16 +123,22 @@ private struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if model.demo {
-                        Label("Offline demo with sample data. The Tags page uses a simulated PM5.", systemImage: "info.circle")
+                        Label("Offline demo with sample data and a simulated PM5.", systemImage: "info.circle")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     if let activity = model.activity { ActivityView(activity: activity) { model.cancel() } }
                     if let outcome = model.outcome { OutcomeView(outcome: outcome) { model.dismissOutcome() } }
                     switch model.page {
                     case .device: DevicePage(model: model)
-                    case .tags: TagsPage(model: model)
                     case .firmware: FirmwarePage(model: model)
+                    case .tags: TagsPage(model: model)
+                    case .batch: BatchPage(model: model)
+                    case .library: LibraryPage(model: model)
                     case .memory: MemoryComparePage(model: model)
+                    case .antenna: AntennaPage(model: model)
+                    case .traffic: TrafficPage(model: model)
+                    case .emulate: EmulatePage(model: model)
+                    case .console: ConsolePage(model: model)
                     }
                 }
                 .frame(maxWidth: 860, alignment: .leading)
@@ -137,6 +147,7 @@ private struct ContentView: View {
             }
             .navigationTitle(model.page.rawValue)
         }
+        .task(id: model.firmwareNewsScope) { await model.monitorFirmwareNews() }
         .fileImporter(isPresented: $model.isChoosingFolder, allowedContentTypes: [.folder]) { result in
             do { model.selectCheckout(try result.get()) } catch { model.fail("Couldn’t use this folder", error) }
         }

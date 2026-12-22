@@ -46,6 +46,18 @@ public enum PM5EmulatorImage {
         return Image(bytes: bytes, tagType: 7)
     }
 
+    /// A new tag that holds only this record. Phones see it as read-only, so none offers to overwrite it.
+    public static func type2(content: PM5NDEFContent) throws -> Image {
+        guard let model = PM5NTAGModel.smallest(for: content) else {
+            throw PM5FeatureError.invalidResponse("This is too long for a tag.")
+        }
+        let capacity = Int(model.capacityByte) * 8
+        var dump = Data(count: 12) + Data([0xE1, 0x10, model.capacityByte, 0x0F])
+        dump.append(try PM5NDEF.encodeType2(message: PM5NDEF.encodeMessage(content), existingUserMemory: Data(), capacity: capacity))
+        dump.append(Data(count: 16 + capacity - dump.count))
+        return try type2(dump: dump)
+    }
+
     public static func memsetPayloads(for image: Image) -> [Data] {
         stride(from: 0, to: image.bytes.count, by: 512).map { offset in
             let end = min(offset + 512, image.bytes.count)

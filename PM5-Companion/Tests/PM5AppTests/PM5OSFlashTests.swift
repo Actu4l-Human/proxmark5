@@ -378,7 +378,7 @@ final class PM5OSFlashTests: XCTestCase {
     }
 }
 
-private enum FlashImageFixture {
+enum FlashImageFixture {
     static let label = "Iceman/master/v4-app-test-gc1dc5df9e"
     static let osLine = "\(label)-suspect 2026-12-20 08:00:00 b72d65a9"
 

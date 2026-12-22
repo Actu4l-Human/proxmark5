@@ -30,8 +30,8 @@ public struct PM5TagIO {
 
     public enum WriteResult { case written, unchanged }
 
-    private let request: Request
-    private let progress: (String) -> Void
+    let request: Request
+    let progress: (String) -> Void
 
     public init(request: @escaping Request, progress: @escaping (String) -> Void) {
         self.request = request
@@ -84,13 +84,20 @@ public struct PM5TagIO {
         while !target.count.isMultiple(of: 4) { target.append(0) }
         let pages = 4...(3 + target.count / 4)
         try await validateType2Writes(pages, geometry: geometry)
+        try await backup(Capture(name: "Backup-Type2-\(tag.uid)-ndef", family: "Type 2 pre-write backup",
+                                 uid: tag.uid, bytes: memory, notes: "Full memory before NDEF write"))
+        try await writeUserMemory(target, over: memory)
+        return pages.count
+    }
+
+    /// Writes whole pages from page 4 and reads them back. `memory` is the tag's current content from page 0.
+    func writeUserMemory(_ target: Data, over memory: Data) async throws {
+        let pages = 4...(3 + target.count / 4)
         var offsets = PM5NDEF.type2LengthOffsets(in: target)
         // The FF discriminator can be on the page before the extended
         // length. Publish it last so an interruption leaves length zero.
         if offsets.count == 2 { offsets.insert(offsets[0] - 1, at: 0) }
         let lengthPages = Set(offsets.map { 4 + $0 / 4 }).sorted()
-        try await backup(Capture(name: "Backup-Type2-\(tag.uid)-ndef", family: "Type 2 pre-write backup",
-                                 uid: tag.uid, bytes: memory, notes: "Full memory before NDEF write"))
 
         func pageData(_ page: Int) -> Data {
             let start = (page - 4) * 4
@@ -108,6 +115,7 @@ public struct PM5TagIO {
             if memory[(page * 4)..<(page * 4 + 4)] != bytes {
                 try await sendType2Page(page, data: bytes)
             }
+            progress("Type 2 · writing page \(page)/\(pages.upperBound)")
         }
         for page in lengthPages.reversed() { try await sendType2Page(page, data: pageData(page)) }
         for offset in stride(from: 0, to: target.count, by: 16) {
@@ -116,10 +124,9 @@ public struct PM5TagIO {
             let bytes = try await exchange(Data([0x30, page]), label: "Verify NDEF").type2ReadData()
             let end = min(offset + 16, target.count)
             guard bytes.prefix(end - offset) == target[offset..<end] else {
-                throw PM5FeatureError.invalidResponse("NDEF write verification mismatch. The original memory was saved as a backup before writing.")
+                throw PM5FeatureError.invalidResponse("The tag didn’t keep what was written. Its original memory was saved as a backup first.")
             }
         }
-        return pages.count
     }
 
     /// The tag must already be selected with `selectType2`.
@@ -138,24 +145,28 @@ public struct PM5TagIO {
         return .written
     }
 
-    private func exchange(_ data: Data, label: String) async throws -> PM5TypeAResponse {
+    func exchange(_ data: Data, label: String) async throws -> PM5TypeAResponse {
         try PM5TypeAResponse(reply: await request(PM5TypeA.reader, PM5TypeA.exchange(data), label, 12))
     }
 
-    private func validateType2Writes(_ pages: ClosedRange<Int>, geometry: PM5Type2Memory) async throws {
+    /// Only the three NTAG models these apps write to pass. The bytes start at the model's dynamic lock page.
+    func readLockSettings(_ geometry: PM5Type2Memory) async throws -> (model: PM5NTAGModel, settings: Data) {
+        let reply = try await request(PM5TypeA.reader, PM5TypeA.getVersion(), "Read tag version", 12)
+        let version = try PM5TypeAResponse(reply: reply).type2Version()
+        guard let model = PM5NTAGModel(version: version), geometry.userBytes == Int(model.capacityByte) * 8 else {
+            throw PM5FeatureError.memoryAccessDenied
+        }
+        return (model, try await exchange(Data([0x30, UInt8(model.dynamicLockPage)]),
+                                          label: "Read lock and configuration pages").type2ReadData())
+    }
+
+    func validateType2Writes(_ pages: ClosedRange<Int>, geometry: PM5Type2Memory) async throws {
         var model: PM5NTAGModel?
         var lockAndConfig: Data?
         // Multi-page writes must not invalidate a length before discovering
         // that a later page, even a low one, is password protected.
         if pages.upperBound > 15 || pages.lowerBound != pages.upperBound {
-            let reply = try await request(PM5TypeA.reader, PM5TypeA.getVersion(), "Read tag version", 12)
-            let version = try PM5TypeAResponse(reply: reply).type2Version()
-            guard let tagModel = PM5NTAGModel(version: version), geometry.userBytes == Int(tagModel.capacityByte) * 8 else {
-                throw PM5FeatureError.memoryAccessDenied
-            }
-            model = tagModel
-            lockAndConfig = try await exchange(Data([0x30, UInt8(tagModel.dynamicLockPage)]),
-                                               label: "Read lock and configuration pages").type2ReadData()
+            (model, lockAndConfig) = try await readLockSettings(geometry)
         }
         for page in pages {
             try geometry.validateWrite(page: page, model: model, lockAndConfig: lockAndConfig)
@@ -267,6 +278,33 @@ public struct PM5TagIO {
         let frame = try PM5TypeV.validatedRF(reply)
         guard frame.count == 1 + size else { throw PM5FeatureError.invalidResponse("Unexpected ISO15693 block size") }
         return Data(frame.dropFirst())
+    }
+}
+
+extension PM5TagIO {
+    /// Replaces emulator memory and verifies the entire image before it can be started.
+    public func loadEmulator(_ image: PM5EmulatorImage.Image, emulatorBytes: Int) async throws {
+        guard emulatorBytes == 0 || image.bytes.count <= emulatorBytes else {
+            throw PM5FeatureError.invalidResponse("The image exceeds the PM5 emulator memory size.")
+        }
+        let chunks = PM5EmulatorImage.memsetPayloads(for: image)
+        for (index, chunk) in chunks.enumerated() {
+            try Task.checkCancellation()
+            progress("Writing emulator memory · \(index + 1)/\(chunks.count)")
+            let reply = try await request(PM5EmulatorImage.memset, chunk, "Write emulator memory", 12)
+            try reply.requireSuccess("Writing emulator memory")
+            guard reply.payload.isEmpty else { throw PM5FeatureError.invalidResponse("Unexpected emulator write reply") }
+        }
+        for (index, chunk) in chunks.enumerated() {
+            try Task.checkCancellation()
+            progress("Verifying emulator memory · \(index + 1)/\(chunks.count)")
+            // MEMGET uses the same block/count/width prefix as MEMSET, without flags.
+            let reply = try await request(PM5EmulatorImage.memget, chunk.prefix(4), "Verify test image", 12)
+            try reply.requireSuccess("Reading emulator memory")
+            guard reply.payload.elementsEqual(chunk.dropFirst(5)) else {
+                throw PM5FeatureError.invalidResponse("Emulator memory verification mismatch")
+            }
+        }
     }
 }
 

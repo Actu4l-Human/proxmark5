@@ -36,24 +36,90 @@ struct LineSplitter {
 enum UpdaterRunner {
     static func run(_ command: UpdaterCommand, in checkout: UpdaterCheckout, onOutput: UpdaterOutput? = nil,
                     verifyApproval: (@Sendable () throws -> Void)? = nil) async throws -> UpdaterResult {
-        let supervisor = Supervisor(command, checkout: checkout, onOutput: onOutput, verifyApproval: verifyApproval)
-        return try await withTaskCancellationHandler {
+        try await supervise(Supervisor(.updater(command, checkout), onOutput: onOutput, verifyApproval: verifyApproval))
+    }
+
+    fileprivate static func supervise(_ supervisor: Supervisor) async throws -> UpdaterResult {
+        try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { supervisor.start($0) }
         } onCancel: { supervisor.cancel() }
     }
 }
 
+enum ConsoleProcess {
+    static func run(executable: URL, arguments: [String], directory: URL,
+                    onOutput: @escaping UpdaterOutput) async throws {
+        let job = ProcessJob.console(executable, arguments, directory)
+        _ = try await UpdaterRunner.supervise(Supervisor(job, onOutput: onOutput))
+    }
+}
+
+private enum ProcessJob {
+    case updater(UpdaterCommand, UpdaterCheckout)
+    case console(URL, [String], URL)
+
+    var command: UpdaterCommand? {
+        guard case .updater(let command, _) = self else { return nil }
+        return command
+    }
+
+    func configure(_ process: Process, input: Pipe?) throws {
+        // Set the group before entering checkout code. The console bootstrap execs the client in the same process.
+        let group = """
+            import os, sys
+            if os.getpid() != os.getpgrp():
+                os.setpgid(0, 0)
+            sys.argv = sys.argv[1:]
+            """
+        var environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+                           "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "LC_ALL": "en_US.UTF-8",
+                           "TERM": "dumb"]
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        switch self {
+        case .updater(let command, let checkout):
+            try checkout.assertUnchanged()
+            let bootstrap = group + "\nimport runpy\nrunpy.run_path(sys.argv[0], run_name='__main__')"
+            process.arguments = ["python3", "-ISBu", "-c", bootstrap, checkout.script.path] + command.arguments
+            process.currentDirectoryURL = checkout.directory
+            environment["GIT_TERMINAL_PROMPT"] = "0"
+            environment["PM5_UPDATES_HOME"] = checkout.directory.path
+            // A vanished subprocess must yield an EPIPE error rather than terminate the app.
+            guard let input, fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+                throw DesktopError.updaterFailure("Could not configure the updater confirmation pipe.")
+            }
+            process.standardInput = input
+        case .console(let executable, let arguments, let directory):
+            let bootstrap = """
+                \(group)
+                import signal
+                signal.signal(signal.SIGINT, signal.SIG_DFL)
+                os.execv(sys.argv[0], sys.argv)
+                """
+            process.arguments = ["python3", "-ISBu", "-c", bootstrap, executable.path] + arguments
+            process.currentDirectoryURL = directory
+            environment["QT_QPA_PLATFORM"] = "offscreen"
+            process.standardInput = FileHandle.nullDevice
+        }
+        process.environment = environment
+    }
+}
+
 private final class Supervisor: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "org.pm5.desktop.updater")
-    private let command: UpdaterCommand
-    private let checkout: UpdaterCheckout
+
+    private let queue = DispatchQueue(label: "org.pm5.desktop.process")
+    private let job: ProcessJob
+    private var command: UpdaterCommand? { job.command }
+    private var name: String { command?.name ?? "The Proxmark client" }
+    private var cancellation: Error {
+        command.map { DesktopError.cancelled($0.name) as Error } ?? CancellationError()
+    }
     private let onOutput: UpdaterOutput?
     private let verifyApproval: (@Sendable () throws -> Void)?
     private var outputLines = LineSplitter()
     private var errorLines = LineSplitter()
     private var continuation: CheckedContinuation<UpdaterResult, Error>?
     private let process = Process()
-    private let input = Pipe()
+    private let input: Pipe?
     private let output = Pipe()
     private let errors = Pipe()
     private var sources: [DispatchSourceRead] = []
@@ -70,11 +136,11 @@ private final class Supervisor: @unchecked Sendable {
     private let limit = 256 * 1024
 
     private var cancelRequested = false
+    private var escalated = false
 
-    init(_ command: UpdaterCommand, checkout: UpdaterCheckout, onOutput: UpdaterOutput?,
-         verifyApproval: (@Sendable () throws -> Void)?) {
-        self.command = command
-        self.checkout = checkout
+    init(_ job: ProcessJob, onOutput: UpdaterOutput?, verifyApproval: (@Sendable () throws -> Void)? = nil) {
+        self.job = job
+        input = job.command == nil ? nil : Pipe()
         self.onOutput = onOutput
         self.verifyApproval = verifyApproval
     }
@@ -83,7 +149,7 @@ private final class Supervisor: @unchecked Sendable {
         queue.async {
             self.continuation = continuation
             if self.cancelRequested {
-                self.finish(.failure(DesktopError.cancelled(self.command.name)))
+                self.finish(.failure(self.cancellation))
                 return
             }
             self.launch()
@@ -91,32 +157,16 @@ private final class Supervisor: @unchecked Sendable {
     }
 
     func cancel() {
-        guard command.isCancellable else { return }
+        guard command?.isCancellable != false else { return }
         queue.async {
             self.cancelRequested = true
-            self.stop(with: DesktopError.cancelled(self.command.name))
+            self.stop(with: self.cancellation)
         }
     }
 
     private func launch() {
         do {
-            try checkout.assertUnchanged()
-            // Give Python and its git/make/Proxmark children a private group before
-            // executing checkout code. No shell is involved in launching or cleanup.
-            let bootstrap = """
-                import os, runpy, sys
-                if os.getpid() != os.getpgrp():
-                    os.setpgid(0, 0)
-                sys.argv = sys.argv[1:]
-                runpy.run_path(sys.argv[0], run_name='__main__')
-                """
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["python3", "-ISBu", "-c", bootstrap, checkout.script.path] + command.arguments
-            process.currentDirectoryURL = checkout.directory
-            process.environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-                                   "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(), "LC_ALL": "en_US.UTF-8",
-                                   "TERM": "dumb", "GIT_TERMINAL_PROMPT": "0", "PM5_UPDATES_HOME": checkout.directory.path]
-            process.standardInput = input
+            try job.configure(process, input: input)
             process.standardOutput = output
             process.standardError = errors
             process.terminationHandler = { [weak self] process in
@@ -124,18 +174,14 @@ private final class Supervisor: @unchecked Sendable {
                 guard let self else { return }
                 self.queue.async { self.didExit(code) }
             }
-            // A vanished subprocess must yield an EPIPE error rather than terminate the app.
-            guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
-                throw DesktopError.updaterFailure("Could not configure the updater confirmation pipe.")
-            }
             try process.run()
-            try? input.fileHandleForReading.close()
+            try? input?.fileHandleForReading.close()
+            if command?.approval == nil { try? input?.fileHandleForWriting.close() }
             try? output.fileHandleForWriting.close()
             try? errors.fileHandleForWriting.close()
-            if command.approval == nil { try? input.fileHandleForWriting.close() }
             watch(output.fileHandleForReading, isOutput: true)
             watch(errors.fileHandleForReading, isOutput: false)
-            deadline = timer(after: command.timeout) { self.stop(with: DesktopError.timedOut(self.command.name)) }
+            deadline = timer(after: command?.timeout ?? 30) { self.stop(with: DesktopError.timedOut(self.name)) }
         } catch {
             finish(.failure(error))
         }
@@ -157,18 +203,22 @@ private final class Supervisor: @unchecked Sendable {
                 self.openStreams -= 1
                 self.settle()
             } else if errno != EINTR && errno != EAGAIN {
-                self.stop(with: DesktopError.updaterFailure("Could not read the updater’s output."))
+                self.stop(with: DesktopError.updaterFailure("Could not read the process output."))
             }
         }
         source.resume()
     }
 
     private func receive(_ chunk: Data, isOutput: Bool) {
-        guard failure == nil else { return }
+        guard failure == nil || command == nil else { return }
         if let onOutput {
             let lines = isOutput ? outputLines.append(chunk) : errorLines.append(chunk)
             if !lines.isEmpty { onOutput(lines) }
         }
+        if let command { receiveUpdaterOutput(chunk, isOutput: isOutput, command: command) }
+    }
+
+    private func receiveUpdaterOutput(_ chunk: Data, isOutput: Bool, command: UpdaterCommand) {
         let count = isOutput ? stdout.count : stderr.count
         if count + chunk.count > limit {
             if command.isReadOnlyReport {
@@ -185,16 +235,20 @@ private final class Supervisor: @unchecked Sendable {
             }
         }
         if isOutput { append(chunk, to: &stdout, limit: limit) } else { append(chunk, to: &stderr, limit: limit) }
-        guard isOutput, let approval = command.approval, !suppliedConfirmation else { return }
+        guard isOutput, let input, let approval = command.approval, !suppliedConfirmation else { return }
+        confirm(approval.response, header: approval.header, input: input)
+    }
+
+    private func confirm(_ response: Data, header: String, input: Pipe) {
         let prompt = Data("Type FLASH to proceed: ".utf8)
         guard let range = stdout.range(of: prompt) else { return }
-        guard stdout[..<range.lowerBound].elementsEqual(approval.header.utf8), range.upperBound == stdout.endIndex else {
+        guard stdout[..<range.lowerBound].elementsEqual(header.utf8), range.upperBound == stdout.endIndex else {
             stop(with: DesktopError.stalePlan)
             return
         }
         do {
             try verifyApproval?()
-            try input.fileHandleForWriting.write(contentsOf: approval.response)
+            try input.fileHandleForWriting.write(contentsOf: response)
             suppliedConfirmation = true
             try? input.fileHandleForWriting.close()
         } catch {
@@ -206,24 +260,29 @@ private final class Supervisor: @unchecked Sendable {
         exitCode = code
         if openStreams != 0 && failure == nil {
             secondaryDeadline = timer(after: 1) {
-                self.stop(with: DesktopError.updaterFailure("The updater left a child process running."))
+                self.stop(with: DesktopError.updaterFailure("\(self.name) left a child process running."))
             }
         }
         settle()
     }
 
     private func settle() {
-        guard failure == nil, let exitCode, openStreams == 0 else { return }
+        guard let exitCode, openStreams == 0 else { return }
+        if let failure {
+            if command == nil, escalated { finish(.failure(failure)) }
+            return
+        }
         if exitCode != 0 {
             let details = failureDetails()
-            var summary = details.isEmpty ? "\(command.name) failed (exit \(exitCode))." : details
+            var summary = details.isEmpty ? "\(name) failed (exit \(exitCode))." : details
             if suppliedConfirmation {
-                summary += "\nA firmware stage may already have run. Keep the PM5 powered and check USB before retrying."
+                summary += "\nA firmware stage may already have run. "
+                    + "Keep the PM5 powered and check USB before retrying."
             }
             finish(.failure(DesktopError.updaterFailure(summary)))
         } else if reportOutputExceeded {
             finish(.failure(DesktopError.outputLimit))
-        } else if command.approval != nil && !suppliedConfirmation {
+        } else if command?.approval != nil && !suppliedConfirmation {
             finish(.failure(DesktopError.stalePlan))
         } else {
             finish(.success(UpdaterResult(stdout: stdout, stderr: stderr)))
@@ -236,7 +295,7 @@ private final class Supervisor: @unchecked Sendable {
         }
 
         let excerptLimit = 2_000
-        guard command.isReadOnlyReport else {
+        guard command?.isReadOnlyReport == true else {
             return String(displayMessage(stderr.isEmpty ? stdout : stderr).suffix(excerptLimit))
         }
         let output = displayMessage(stdout).utf8
@@ -253,25 +312,26 @@ private final class Supervisor: @unchecked Sendable {
     private func stop(with error: Error) {
         guard failure == nil, continuation != nil else { return }
         failure = error
-        // Keep stdin open until termination so a refused prompt cannot see confirmation.
         let pid = process.processIdentifier
-        if pid > 0 {
-            _ = kill(-pid, SIGTERM)
-            if process.isRunning { _ = kill(pid, SIGTERM) }
-        }
+        signalGroup(pid, command == nil ? SIGINT : SIGTERM)
         secondaryDeadline?.cancel()
-        secondaryDeadline = timer(after: 1) {
-            if pid > 0 {
-                _ = kill(-pid, SIGKILL)
-                if self.process.isRunning { _ = kill(pid, SIGKILL) }
-            }
-            if self.exitCode != nil {
+        secondaryDeadline = timer(after: command == nil ? 0.5 : 1) {
+            self.signalGroup(pid, SIGKILL)
+            if self.command == nil {
+                self.escalated = true
+                self.settle()
+            } else if self.exitCode != nil {
                 self.finish(.failure(error))
             } else {
                 self.secondaryDeadline?.cancel()
                 self.secondaryDeadline = self.timer(after: 1) { self.finish(.failure(error)) }
             }
         }
+    }
+
+    private func signalGroup(_ pid: Int32, _ signal: Int32) {
+        guard pid > 0 else { return }
+        if kill(-pid, signal) != 0, process.isRunning { _ = kill(pid, signal) }
     }
 
     private func timer(after seconds: TimeInterval, action: @escaping () -> Void) -> DispatchSourceTimer {
@@ -290,7 +350,7 @@ private final class Supervisor: @unchecked Sendable {
         sources.forEach { $0.cancel() }
         sources.removeAll()
         process.terminationHandler = nil
-        try? input.fileHandleForWriting.close()
+        try? input?.fileHandleForWriting.close()
         if let onOutput {
             let lines = outputLines.finish() + errorLines.finish()
             if !lines.isEmpty { onOutput(lines) }
