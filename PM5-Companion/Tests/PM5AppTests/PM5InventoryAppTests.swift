@@ -180,6 +180,27 @@ final class PM5InventoryAppTests: XCTestCase {
         XCTAssertEqual(comparison.missing.map(\.id), [tag.id])
     }
 
+    func testCombinedCSVIncludesEmptySessionsInOrderWithTheirStartTimes() throws {
+        let key = try XCTUnwrap(PM5InventoryKey(family: .hfA, uid: String(repeating: "01", count: 4)))
+        let sessions = [0, 60, 120].map { seconds in
+            let start = Date(timeIntervalSince1970: Double(seconds))
+            let end = start.addingTimeInterval(2)
+            var scan = PM5InventoryAccumulator(families: [.hfA], target: nil, startedAt: start)
+            let sample = seconds == 60 ? nil : PM5InventorySample(key: key)
+            _ = scan.record(.hfA, sample, at: end)
+            scan.finish(.stopped, at: end)
+            return scan.session
+        }
+        let actual = String(decoding: PM5InventorySession.csv(sessions: sessions), as: UTF8.self)
+        let header = "family,uid_hex,first_seen_utc,last_seen_utc,reads,presentations\r\n"
+        let expected = "session_started_utc," + header
+            + "1970-01-01T00:00:00Z,HF-A,0x\(key.uid),1970-01-01T00:00:02Z,1970-01-01T00:00:02Z,1,1\r\n"
+            + "1970-01-01T00:01:00Z,,,,,0,0\r\n"
+            + "1970-01-01T00:02:00Z,HF-A,0x\(key.uid),1970-01-01T00:02:02Z,1970-01-01T00:02:02Z,1,1\r\n"
+        XCTAssertTrue(actual == expected, "Combined CSV must include a seven-field row for the empty session")
+        XCTAssertTrue(sessions[1].csv() == Data(header.utf8), "An individual empty export must remain header-only")
+    }
+
     func testHistoryEvictsOldestAtTheRetentionLimit() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -189,7 +210,7 @@ final class PM5InventoryAppTests: XCTestCase {
         let key = try XCTUnwrap(PM5InventoryKey(family: .hfA, uid: "04112233445566"))
         var oldest: UUID?
         var newest: UUID?
-        for second in 0...20 {
+        for second in 0...PM5InventoryHistory.maximumSessions {
             let date = Date(timeIntervalSince1970: Double(second))
             var scan = PM5InventoryAccumulator(families: [.hfA], target: nil, startedAt: date)
             _ = scan.record(.hfA, .init(key: key, atqa: "4400", sak: "00"), at: date)
@@ -200,7 +221,7 @@ final class PM5InventoryAppTests: XCTestCase {
         }
 
         let persisted = try await PM5InventoryHistory(location: location).load()
-        XCTAssertEqual(persisted.count, 20)
+        XCTAssertEqual(persisted.count, PM5InventoryHistory.maximumSessions)
         XCTAssertEqual(persisted.first?.id, newest)
         XCTAssertFalse(persisted.contains { $0.id == oldest })
     }

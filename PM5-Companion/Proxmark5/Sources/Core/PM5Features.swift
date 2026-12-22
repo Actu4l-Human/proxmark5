@@ -175,10 +175,11 @@ public enum PM5TypeA {
         try exchange(Data([0x30, startPage]))
     }
 
-    /// Only static user pages are supported until a model-specific dynamic-lock
-    /// map is available. Also call PM5Type2Memory.validateUserWrite before sending.
+    public static func getVersion() throws -> Data { try exchange(Data([0x60])) }
+
+    /// The caller must validate the specific tag and page with PM5Type2Memory.validateWrite.
     public static func writeUserPage(_ page: UInt8, data: Data) throws -> Data {
-        guard (4...15).contains(page), data.count == 4 else { throw PM5FeatureError.memoryAccessDenied }
+        guard (4...225).contains(page), data.count == 4 else { throw PM5FeatureError.memoryAccessDenied }
         return try exchange(Data([0xA2, page]) + data)
     }
 }
@@ -195,6 +196,13 @@ public struct PM5TypeAResponse: Equatable {
         }
         selection = reply.payload[2]
         bytes = Data(reply.payload.dropFirst(4).prefix(Int(byteCount)))
+    }
+
+    public func type2Version() throws -> Data {
+        guard selection == 0, bytes.count == 10, PM5Wire.crcA(Array(bytes)) == 0 else {
+            throw PM5FeatureError.invalidResponse("GET_VERSION must return 8 bytes and a valid CRC-A")
+        }
+        return Data(bytes.prefix(8))
     }
 
     public func type2ReadData() throws -> Data {
@@ -341,8 +349,22 @@ public struct PM5Type2Memory: Equatable {
         staticLocks = UInt16(first16[10]) | UInt16(first16[11]) << 8
     }
 
-    /// A CC capacity is not proof of a model's dynamic user/lock/config map.
-    /// Only common static user pages with a clear page lock can be written.
+    /// lockAndConfig is the 16-byte READ starting at the model's dynamic lock page.
+    public func validateWrite(page: Int, model: PM5NTAGModel?, lockAndConfig: Data?) throws {
+        // A single legacy page write can use the static lock map alone. When a
+        // layout is supplied, AUTH0 applies to low pages as well as high ones.
+        if model == nil, lockAndConfig == nil { return try validateUserWrite(page: page) }
+        guard isWritable, let model, userBytes == Int(model.capacityByte) * 8,
+              model.userPages.contains(page), let bytes = lockAndConfig, bytes.count == 16,
+              page < Int(bytes[bytes.startIndex + 7]) else {
+            throw PM5FeatureError.memoryAccessDenied
+        }
+        if page <= 15 { return try validateUserWrite(page: page) }
+        let bit = (page - 16) / model.pagesPerDynamicLockBit
+        guard bytes[bytes.startIndex + bit / 8] & (1 << (bit % 8)) == 0 else {
+            throw PM5FeatureError.memoryAccessDenied
+        }
+    }
     /// Static lock mapping: pinned cmdhfmfu.c:3358–3435.
     public func validateUserWrite(page: Int) throws {
         guard isWritable, (4...15).contains(page), page < pages,
@@ -359,6 +381,13 @@ public struct PM5NDEFRecord: Equatable, Identifiable {
 }
 
 public enum PM5NDEF {
+    static let prefixes = ["", "http://www.", "https://www.", "http://", "https://", "tel:", "mailto:",
+                    "ftp://anonymous:anonymous@", "ftp://ftp.", "ftps://", "sftp://", "smb://", "nfs://",
+                    "ftp://", "dav://", "news:", "telnet://", "imap:", "rtsp://", "urn:", "pop:",
+                    "sip:", "sips:", "tftp:", "btspp://", "btl2cap://", "btgoep://", "tcpobex://",
+                    "irdaobex://", "file://", "urn:epc:id:", "urn:epc:tag:", "urn:epc:pat:",
+                    "urn:epc:raw:", "urn:epc:", "urn:nfc:"]
+
     /// Locate NFC Type 2 NDEF TLV in the memory of user pages (starting at 4).
     public static func parseType2(_ data: Data) throws -> [PM5NDEFRecord] {
         let octets = Array(data)
@@ -440,12 +469,6 @@ public enum PM5NDEF {
                 value = decoded
             } else if tnf == 1 && rawType == "U" {
                 guard !content.isEmpty else { throw PM5FeatureError.invalidLength }
-                let prefixes = ["", "http://www.", "https://www.", "http://", "https://", "tel:", "mailto:",
-                                "ftp://anonymous:anonymous@", "ftp://ftp.", "ftps://", "sftp://", "smb://", "nfs://",
-                                "ftp://", "dav://", "news:", "telnet://", "imap:", "rtsp://", "urn:", "pop:",
-                                "sip:", "sips:", "tftp:", "btspp://", "btl2cap://", "btgoep://", "tcpobex://",
-                                "irdaobex://", "file://", "urn:epc:id:", "urn:epc:tag:", "urn:epc:pat:",
-                                "urn:epc:raw:", "urn:epc:", "urn:nfc:"]
                 let code = Int(content[0])
                 guard code < prefixes.count, let suffix = String(data: Data(content.dropFirst()), encoding: .utf8) else {
                     throw PM5FeatureError.invalidResponse("Invalid NDEF URI encoding")
@@ -465,6 +488,11 @@ public enum PM5NDEF {
 }
 
 public enum PM5Emulation {
+    public static func hf14aFromEmulatorMemory(tagType: UInt8) throws -> Data {
+        guard tagType == 2 || tagType == 7 else { throw PM5FeatureError.invalidLength }
+        return Data([tagType]) + Data(count: 68)
+    }
+
     /// RRG client/src/cmdhf14a.c PACKED 69-byte command (type, flags, uid,
     /// exitAfter, rats[20], auth lengths, auth data, mirror bool).
     public static func hf14a(tagType: UInt8, uid: Data, stopAfterReads: UInt8 = 0) throws -> Data {

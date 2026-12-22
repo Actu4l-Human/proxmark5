@@ -11,135 +11,196 @@ struct PM5DesktopApp: App {
 
     var body: some Scene {
         Window("PM5 Desktop", id: "dashboard") {
-            DesktopDashboard(model: model)
+            ContentView(model: model)
                 .frame(minWidth: 700, minHeight: 500)
-                .onAppear { delegate.model = model }
+                .background(CloseButtonControl(isEnabled: model.canClose))
+                .onAppear { delegate.start(model) }
         }
-        .defaultSize(width: 1_080, height: 720)
+        .defaultSize(width: 980, height: 720)
+        .commands { DesktopCommands(model: model) }
     }
 }
 
 @MainActor
 private final class DesktopAppDelegate: NSObject, NSApplicationDelegate {
-    weak var model: DesktopModel?
+    private var model: DesktopModel?
+    private lazy var usbWatcher = USBWatcher { [weak self] in self?.model?.portsChanged($0) }
+
+    func start(_ model: DesktopModel) {
+        guard self.model == nil else { return }
+        self.model = model
+        if !model.demo { usbWatcher.start() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { usbWatcher.stop() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        model?.busy == nil ? .terminateNow : .terminateCancel
+        guard let model, model.needsShutdown else { return .terminateNow }
+        guard model.canClose else {
+            NSSound.beep()
+            return .terminateCancel
+        }
+        Task {
+            await model.shutDown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
-@MainActor
-private struct DesktopDashboard: View {
+/// Closing the only window quits the app. A firmware write refuses to quit, which used to leave
+/// the app running with no window and no way to see the result.
+private struct CloseButtonControl: NSViewRepresentable {
+    let isEnabled: Bool
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        // The view joins its window after the first update.
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            if isEnabled { window.styleMask.insert(.closable) } else { window.styleMask.remove(.closable) }
+        }
+    }
+}
+
+private struct DesktopCommands: Commands {
     @Bindable var model: DesktopModel
-    @State private var choosingCheckout = false
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Choose Firmware Folder…") { model.isChoosingFolder = true }
+                .keyboardShortcut("o").disabled(model.activity != nil || model.demo)
+            Button("Open Memory File…") {
+                model.page = .memory
+                model.openMemory(in: model.memory(.reference) == nil ? .reference : .candidate)
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+        }
+        CommandGroup(before: .sidebar) {
+            ForEach(Array(DesktopModel.Page.allCases.enumerated()), id: \.element) { index, page in
+                Button(page.rawValue) { model.page = page }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            }
+            Divider()
+        }
+        CommandMenu("Device") {
+            Button("Check for Update") { model.page = .device; model.checkForUpdate() }
+                .keyboardShortcut("u").disabled(!model.canUseUpdater || model.ports.count != 1)
+            Button("Verify Firmware") { model.page = .device; model.verify() }
+                .disabled(!model.canUseUpdater || model.ports.count != 1)
+            Divider()
+            if model.session.state == .connected {
+                Button("Disconnect") { model.disconnect() }.keyboardShortcut("k")
+            } else {
+                Button("Connect") { model.page = .tags; model.connect() }.keyboardShortcut("k").disabled(!model.canConnect)
+            }
+            Button("Find Tag") { model.page = .tags; model.findTag() }
+                .keyboardShortcut("f").disabled(model.session.state != .connected || model.session.operation != nil)
+            Button("Stop") { model.session.stop() }
+                .keyboardShortcut(".").disabled(model.session.operation?.canStop != true)
+        }
+    }
+}
+
+private struct ContentView: View {
+    @Bindable var model: DesktopModel
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding<DesktopModel.Page?>(get: { model.page }, set: { if let page = $0 { model.page = page } })) {
-                Section("Workbench") {
-                    ForEach(DesktopModel.Page.allCases) { page in
-                        Label(page.rawValue, systemImage: page.icon).tag(page)
-                    }
-                }
+            List(DesktopModel.Page.allCases, selection: Binding<DesktopModel.Page?>(
+                get: { model.page }, set: { if let page = $0 { model.page = page } })) { page in
+                Label(page.rawValue, systemImage: page.icon).tag(page)
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 175, ideal: 205)
-            .safeAreaInset(edge: .bottom, spacing: 0) { checkoutBadge }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190)
+            .safeAreaInset(edge: .bottom, spacing: 0) { folderButton }
         } detail: {
-            VStack(spacing: 0) {
-                if model.demo {
-                    Label("Offline demo · fixture data", systemImage: "sparkle.magnifyingglass")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 8)
-                        .background(Color.accentColor.opacity(0.09))
-                }
-                if let busy = model.busy {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text(busy).font(.callout)
-                        Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if model.demo {
+                        Label("Offline demo with sample data. The Tags page uses a simulated PM5.", systemImage: "info.circle")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(0.09))
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        if let notice = model.notice {
-                            Label(notice, systemImage: "checkmark.circle").font(.callout)
-                                .foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                        switch model.page {
-                        case .device: USBDevicePage(model: model)
-                        case .builds: BuildsPage(model: model)
-                        case .transfer: TransferPage(model: model)
-                        case .memory: MemoryComparePage(model: model)
-                        }
+                    if let activity = model.activity { ActivityView(activity: activity) { model.cancel() } }
+                    if let outcome = model.outcome { OutcomeView(outcome: outcome) { model.dismissOutcome() } }
+                    switch model.page {
+                    case .device: DevicePage(model: model)
+                    case .tags: TagsPage(model: model)
+                    case .firmware: FirmwarePage(model: model)
+                    case .memory: MemoryComparePage(model: model)
                     }
-                    .frame(maxWidth: 920, alignment: .leading)
-                    .padding(26)
-                    .frame(maxWidth: .infinity)
                 }
-                .background(Color(nsColor: .windowBackgroundColor))
+                .frame(maxWidth: 860, alignment: .leading)
+                .padding(24)
+                .frame(maxWidth: .infinity)
             }
             .navigationTitle(model.page.rawValue)
         }
-        .toolbar {
-            Button { choosingCheckout = true } label: { Label("Choose Checkout…", systemImage: "folder") }
-                .disabled(model.busy != nil || model.demo)
+        .fileImporter(isPresented: $model.isChoosingFolder, allowedContentTypes: [.folder]) { result in
+            do { model.selectCheckout(try result.get()) } catch { model.fail("Couldn’t use this folder", error) }
         }
-        .fileImporter(isPresented: $choosingCheckout, allowedContentTypes: [.folder]) { result in
-            do { model.selectCheckout(try result.get()) } catch { model.error = error.localizedDescription }
-        }
-        .sheet(item: Binding(get: { model.candidate.map(CheckoutSelection.init) }, set: { if $0 == nil { model.candidate = nil } })) { selection in
-            checkoutApproval(selection.checkout)
-        }
-        .alert("PM5 Desktop", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
-            Button("OK", role: .cancel) { model.error = nil }
-        } message: {
-            Text(model.error ?? "")
+        .sheet(item: Binding(get: { model.candidate.map(FolderSelection.init) }, set: { if $0 == nil { model.candidate = nil } })) {
+            trustSheet($0.checkout)
         }
     }
 
-    private var checkoutBadge: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private var folderButton: some View {
+        VStack(alignment: .leading, spacing: 0) {
             Divider()
-            Label(model.demo ? "Offline demo" : model.checkout == nil ? "No checkout" : "Trusted checkout",
-                  systemImage: model.demo ? "sparkle.magnifyingglass" : model.checkout == nil ? "folder" : "checkmark.shield")
-                .font(.callout.weight(.semibold))
-            if let checkout = model.checkout {
-                Text(checkout.root.lastPathComponent).font(.caption).lineLimit(1)
-                    .foregroundStyle(.secondary).help(checkout.root.path)
-            } else {
-                Text(model.demo ? "Fixture data · no USB access" : "Select a local project to begin.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Button { model.isChoosingFolder = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "folder").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Firmware folder").font(.caption).foregroundStyle(.secondary)
+                        Text(model.demo ? "Sample data" : model.checkout?.root.lastPathComponent ?? "Choose…").lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .padding(12)
+            .disabled(model.activity != nil || model.demo)
+            .help(model.checkout?.root.path ?? "Choose the folder that contains PM5-Updates")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
     }
 
-    private func checkoutApproval(_ checkout: UpdaterCheckout) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            PageHeader("Trust this checkout?", icon: "checkmark.shield",
-                       detail: "Selecting a folder does not run anything. Approve only your own trusted PM5 monorepo.")
+    private func trustSheet(_ checkout: UpdaterCheckout) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Trust this folder?").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text(checkout.root.path).font(.callout.monospaced()).textSelection(.enabled)
-            Text("When you choose a dashboard action, Desktop runs this checkout’s updater and its local dependencies as your user. Approval lasts until you quit or change checkouts.")
-                .foregroundStyle(.secondary)
+            Text("PM5 Desktop will run this folder’s updater as you until you quit, starting with a read of its firmware status. "
+                 + "Only trust a PM5 project you got from a source you know.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { model.candidate = nil }.keyboardShortcut(.cancelAction)
-                Button("Trust Checkout") { model.approveCheckout() }.buttonStyle(.borderedProminent)
+                Button("Trust Folder") { model.approveCheckout() }.buttonStyle(.borderedProminent)
             }
         }
-        .padding(24)
-        .frame(width: 490)
+        .padding(22)
+        .frame(width: 480)
     }
 }
 
-private struct CheckoutSelection: Identifiable {
+private struct FolderSelection: Identifiable {
     let checkout: UpdaterCheckout
     var id: URL { checkout.root }
+}
+
+/// Shown wherever a page needs the firmware folder first.
+struct FolderActions: View {
+    let model: DesktopModel
+
+    var body: some View {
+        if let folder = model.rememberedFolder {
+            Button("Choose Another…") { model.isChoosingFolder = true }
+            Button("Trust and Use “\(folder.lastPathComponent)”") { model.trustRememberedFolder() }
+                .buttonStyle(.borderedProminent)
+                .help("Runs the updater in \(folder.path) as you until you quit")
+        } else {
+            Button("Choose Folder…") { model.isChoosingFolder = true }.buttonStyle(.borderedProminent)
+        }
+    }
 }

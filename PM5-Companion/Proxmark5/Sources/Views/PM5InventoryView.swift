@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 struct PM5InventoryView: View {
@@ -24,6 +25,10 @@ private struct PM5InventoryWorkspace: View {
     @ObservedObject var model: PM5ViewModel
     @State private var targetTagID: UUID?
     @State private var feedback = true
+    @State private var confirmingExport = false
+    @State private var exporting = false
+    @State private var document: PM5InventoryCSVDocument?
+    @State private var exportFailed = false
     private var inventory: PM5InventoryState { model.inventory }
 
     var body: some View {
@@ -107,13 +112,25 @@ private struct PM5InventoryWorkspace: View {
         PM5Card(title: "Scan history") {
             if inventory.isHistoryBusy { ProgressView("Updating scan history…") }
             if let error = inventory.historyError {
-                Text(error).font(.caption).foregroundStyle(.orange)
+                PM5WarningText(error)
                 Button("Retry scan history") { Task { await inventory.loadHistory() } }
                     .buttonStyle(.bordered)
                     .disabled(inventory.isRunning || inventory.isHistoryBusy)
             }
             if inventory.history.isEmpty && inventory.hasLoadedHistory && inventory.historyError == nil {
                 Text("No saved scans yet.").font(.caption).foregroundStyle(.secondary)
+            }
+            if !inventory.history.isEmpty {
+                Button("Export all scans as CSV…") { confirmingExport = true }
+                    .disabled(inventory.isHistoryBusy || inventory.isRunning)
+                    .confirmationDialog("Export all saved scans?", isPresented: $confirmingExport, titleVisibility: .visible) {
+                        Button("Choose export destination") {
+                            document = PM5InventoryCSVDocument(data: PM5InventorySession.csv(sessions: inventory.history))
+                            exporting = true
+                        }
+                    } message: {
+                        Text("The CSV contains tag UIDs and timestamps. Choose a trusted local location to keep them on this device.")
+                    }
             }
             ForEach(inventory.history.filter { $0.id != inventory.currentSession?.id }) { session in
                 NavigationLink {
@@ -130,6 +147,12 @@ private struct PM5InventoryWorkspace: View {
             Text("On this device only: the latest \(PM5InventoryHistory.maximumSessions) scans with completed reads.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        .fileExporter(isPresented: $exporting, document: document, contentTypes: [.commaSeparatedText],
+                      defaultFilename: "pm5-inventory-history.csv", onCompletion: { result in
+            document = nil
+            if case .failure = result { exportFailed = true }
+        }, onCancellation: { document = nil })
+        .alert("Scan history could not be exported.", isPresented: $exportFailed) { Button("OK") {} }
     }
 }
 

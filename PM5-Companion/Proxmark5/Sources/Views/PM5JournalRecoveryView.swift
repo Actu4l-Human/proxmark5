@@ -41,7 +41,7 @@ struct PM5JournalRecoveryView: View {
                 }
                 .disabled(model.isRecoveryWorkflowBusy)
                 Text(model.recoveryWorkflowMessage).font(.caption)
-                if !message.isEmpty { Text(message).foregroundStyle(.orange) }
+                if !message.isEmpty { PM5WarningText(message) }
                 if model.isRecoveryWorkflowBusy { ProgressView() }
                 Text("After recovery, reconnect to run Stop, field-off, and fresh protocol validation before device commands are enabled.").font(.caption)
             }

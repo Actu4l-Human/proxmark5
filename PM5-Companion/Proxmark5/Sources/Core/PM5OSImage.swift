@@ -38,7 +38,7 @@ public struct PM5OSImage: Equatable, Sendable {
 /// All reads are relative to a validated ELF32 table, section, or fixed header.
 private struct ELF {
     let data: Data
-    static let invalid = PM5FeatureError.invalidResponse("Choose the PM5 fullimage.elf built by PM5-Updates.")
+    static let invalid = PM5FeatureError.invalidResponse("Choose a PM5 OS file built by PM5-Updates.")
     static let outside = PM5FeatureError.invalidResponse("This image writes outside the PM5 OS area (bootrom images are not supported).")
 
     init(_ bytes: Data) throws {

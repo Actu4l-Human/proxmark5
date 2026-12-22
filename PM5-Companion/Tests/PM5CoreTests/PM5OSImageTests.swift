@@ -125,7 +125,7 @@ final class PM5OSImageTests: XCTestCase {
 
     func testRejectsUnsupportedELFHeaders() {
         let valid = makePM5ELF()
-        let message = "Choose the PM5 fullimage.elf built by PM5-Updates."
+        let message = "Choose a PM5 OS file built by PM5-Updates."
         assertRejected(Data(valid.prefix(51)), "short ELF header", message: message)
         for offset in [0, 1, 2, 3, 4, 5] {
             var elf = valid

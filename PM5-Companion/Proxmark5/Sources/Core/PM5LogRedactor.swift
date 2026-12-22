@@ -3,9 +3,17 @@ import Foundation
 /// User-initiated diagnostic exports should not silently disclose identifiers
 /// found during RFID work or the address of a local BWM.
 public enum PM5LogRedactor {
+    static func strippingANSI(_ input: String) -> String {
+        input.replacingOccurrences(of: "\u{001B}\\[[0-?]*[ -/]*[@-~]", with: "", options: .regularExpression)
+    }
+
     public static func sanitize(_ input: String) -> String {
-        var result = input.replacingOccurrences(of: "\u{001B}\\[[0-?]*[ -/]*[@-~]", with: "", options: .regularExpression)
+        var result = strippingANSI(input)
         let patterns: [(String, String)] = [
+            // Keep the decoder label, never its raw bits, short IDs, or decimal aliases.
+            (#"(?im)\b(TAG ID:|AWID Found - Bit length:|IO Prox XSF\()[^\r\n]*"#, "$1 [REDACTED]"),
+            (#"(?i)\b((?:FC|Card|Wiegand|Raw)[ \t]*:[ \t]*)(?:0x)?[0-9A-F]+"#, "$1[REDACTED]"),
+            (#"(?i)\bXSF\(\d+\)[0-9A-F]+:\d+"#, "[REDACTED]"),
             (#"(?im)\b((?:ssid|password|passwd|pwd|passkey|passphrase|psk|key)[ \t]*[:=][ \t]*)[^\r\n]*"#, "$1[REDACTED]"),
             // LF firmware emits decimal aliases after the hex ID. Redact all
             // aliases rather than only hiding the first representation.

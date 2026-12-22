@@ -25,6 +25,51 @@ extension PM5ViewModel {
         return nil
     }
 
+    func captureSweepBaseline() {
+        tuning.captureSweepBaseline()
+        persistTuningBaselines()
+    }
+
+    func clearSweepBaseline() {
+        tuning.clearSweepBaseline()
+        persistTuningBaselines()
+    }
+
+    func captureLiveBaseline(for mode: PM5AntennaTuning.Mode) {
+        tuning.captureLiveBaseline(for: mode)
+        persistTuningBaselines()
+    }
+
+    func clearLiveBaseline(for mode: PM5AntennaTuning.Mode) {
+        tuning.clearLiveBaseline(for: mode)
+        persistTuningBaselines()
+    }
+
+    private func persistTuningBaselines() {
+        guard let device = connectedDeviceContext else { return }
+        let store = PM5TuningBaselineStore(location: vault.tuningLocation)
+        do {
+            var records = try store.load().filter { $0.device != device }
+            let live = tuning.liveBaselineSnapshot
+            if tuning.sweepBaseline != nil || !live.isEmpty {
+                records.append(PM5TuningBaseline(device: device, sweep: tuning.sweepBaseline, live: live, savedAt: Date()))
+            }
+            records.sort { $0.savedAt > $1.savedAt }
+            try store.save(Array(records.prefix(PM5TuningBaselineStore.maximumRecords)))
+        } catch { log("Antenna baselines could not be saved: \(error.localizedDescription)") }
+    }
+
+    func restoreTuningBaselines() {
+        tuning.restore(sweep: nil, live: [:])
+        guard let device = connectedDeviceContext else { return }
+        do {
+            let store = PM5TuningBaselineStore(location: vault.tuningLocation)
+            if let saved = try store.load().first(where: { $0.device == device }) {
+                tuning.restore(sweep: saved.sweep, live: saved.live)
+            }
+        } catch { log("Antenna baselines could not be loaded: \(error.localizedDescription)") }
+    }
+
     func measureAntennaSweep() {
         if let blocker = antennaSweepBlocker { errorText = blocker; return }
         let epoch = connectionEpoch

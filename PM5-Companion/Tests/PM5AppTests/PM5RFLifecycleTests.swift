@@ -60,6 +60,23 @@ final class PM5RFLifecycleTests: XCTestCase {
         XCTAssertNil(model.sessionStatus.warning)
     }
 
+    func testStopDuringManualMemoryVerificationPreventsRFStart() async {
+        let (model, ble) = await readyModel()
+        let held = expectation(description: "Manual verification in progress")
+        ble.holdWrite = PM5EmulatorImage.memget
+        ble.didHold = { held.fulfill() }
+        model.startHFEmulation(tagType: 1, uid: "04112233")
+        await fulfillment(of: [held], timeout: 2)
+        XCTAssertEqual(model.sessionStatus.stop, .available)
+        model.stopLongOperation()
+        ble.releaseWrite()
+        await model.waitForDeviceOperation()
+        XCTAssertFalse(ble.commands.contains(PM5Command.hf14aSimulate))
+        XCTAssertEqual(ble.commands.filter { $0 == PM5EmulatorImage.memget }.count, 1)
+        XCTAssertNil(model.errorText)
+        XCTAssertEqual(model.sessionStatus.title, "Ready for RF")
+    }
+
     func testFailedStopKeepsStopAvailableAndRetrySucceeds() async {
         let (model, ble) = await readyModel()
         model.startHFSniff()
@@ -145,10 +162,41 @@ final class PM5RFLifecycleTests: XCTestCase {
         XCTAssertEqual(model.sessionStatus.title, "Ready for RF")
     }
 
+    func testSelectedLFWatchDeduplicatesSavesAndCompletesOnlyItsCommand() async throws {
+        let (model, ble) = await readyModel()
+        model.startLFWatch(.hid)
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(ble.commands, [0x020B])
+        let identifier = String(repeating: "ab", count: 5)
+        let line = Data([0, 0]) + Data("TAG ID: \(identifier) (93821)".utf8)
+        ble.deliver(PM5Wire.Command.debugPrintString, payload: line)
+        ble.deliver(PM5Wire.Command.debugPrintString, payload: line)
+        XCTAssertEqual(model.tagFoundCount, 1)
+        XCTAssertTrue(model.lastLFID == identifier.uppercased())
+        XCTAssertFalse(model.logs.contains { $0.contains(identifier) || $0.contains("93821") })
+        model.saveLastLF()
+        await model.waitForVaultOperations()
+        XCTAssertEqual(model.savedTags.first?.scanFamily, .hid)
+        XCTAssertNil(PM5InventoryKey(savedTag: try XCTUnwrap(model.savedTags.first)))
+        ble.deliver(0x021C)
+        await Task.yield()
+        XCTAssertEqual(model.radioMode, .lfWatch)
+        ble.deliver(0x020B)
+        for _ in 0..<100 where model.isBusy { await Task.yield() }
+        XCTAssertEqual(model.radioMode, .none)
+        model.startLFWatch(.ioProx)
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.lastLFTag == nil && model.lastLFID == nil)
+        XCTAssertEqual(ble.commands.last, 0x021A)
+        model.stopLongOperation()
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(model.sessionStatus.title, "Ready for RF")
+    }
+
     func testSessionStatusOffersStopForEveryLongRadioMode() async {
         let (model, _) = await readyModel()
         let starts: [(PM5ViewModel.RadioMode, () -> Void)] = [
-            (.lfWatch, model.startLFWatch), (.hfSniff, model.startHFSniff),
+            (.lfWatch, { model.startLFWatch() }), (.hfSniff, model.startHFSniff),
             (.hfEmulation, { model.startHFEmulation(tagType: 1, uid: "04112233") })
         ]
         for (mode, start) in starts {
@@ -496,6 +544,11 @@ private final class LifecycleBLE: PM5BLETransport {
         onDisconnect?(nil)
         didDisconnect?()
     }
+    func deliver(_ command: UInt16, payload: Data = Data()) {
+        let reply = Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(payload.count) | 0x8000)
+            + [0, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))
+        onBytes?(reply)
+    }
     func releaseWrite() { let pending = pendingWrite; pendingWrite = nil; pending?() }
     func releasePong() { holdPong = false; let pong = pendingPong; pendingPong = nil; if let pong { onBytes?(pong) } }
     func send(_ data: Data, completion: @escaping (Result<Void, Error>) -> Void) {
@@ -509,6 +562,7 @@ private final class LifecycleBLE: PM5BLETransport {
             case PM5Wire.Command.ping: payload = body
             case PM5Wire.Command.version:
                 payload = Data(PM5Wire.le32(1) + PM5Wire.le32(1) + PM5Wire.le32(4)) + Data("test".utf8)
+            case PM5EmulatorImage.memget: payload = Data(count: Int(body[2]) * Int(body[3]))
             case PM5TypeA.reader:
                 var card = Data(repeating: 0, count: 19)
                 card.replaceSubrange(0..<4, with: [0x04, 0x11, 0x22, 0x33])
@@ -519,7 +573,7 @@ private final class LifecycleBLE: PM5BLETransport {
             default: break
             }
             // Long radio commands and field controls do not provide replies.
-            guard ![PM5Command.hf14aSniff, PM5Command.lfEM410xWatch, PM5Command.hf14aSimulate,
+            guard ![PM5Command.hf14aSniff, PM5Command.lfEM410xWatch, 0x020B, 0x021A, 0x0221, PM5Command.hf14aSimulate,
                     PM5Command.breakLoop, PM5Command.hfDropField].contains(command) else { return }
             let reply = Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(payload.count) | 0x8000)
                 + [command == PM5Wire.Command.ping ? pongStatus : 0, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))

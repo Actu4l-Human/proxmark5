@@ -11,6 +11,7 @@ final class PM5AppLock {
     private let defaults: UserDefaults
     private let evaluate: (LAContext, String) async throws -> Bool
     private var context: LAContext?
+    @ObservationIgnored var onUnlock: (() -> Void)?
     private(set) var isEnabled: Bool
     private(set) var isLocked: Bool
     private(set) var message: String?
@@ -36,6 +37,7 @@ final class PM5AppLock {
     func unlock() async {
         guard isLocked, await authenticate("Unlock PM5 Companion and your local vault.") else { return }
         isLocked = false
+        onUnlock?()
     }
 
     func setEnabled(_ enabled: Bool) async {

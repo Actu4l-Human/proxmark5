@@ -1,0 +1,17 @@
+name: PM5 upstream drift reminder
+on:
+  schedule:
+    - cron: '0 7 1 * *'
+  workflow_dispatch:
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch newest official sources
+        run: python3 PM5-Updates/update.py fetch
+      - name: Compare audited files with the reviewed pin
+        run: python3 PM5-Updates/update.py drift

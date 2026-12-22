@@ -7,13 +7,39 @@ struct UpdaterResult: Sendable {
     var output: String { String(decoding: stdout, as: UTF8.self) }
 }
 
+/// Lines the updater printed since the last call, in order.
+public typealias UpdaterOutput = @Sendable ([String]) -> Void
+
+/// Splits output into display lines. Progress meters redraw a line after a carriage return, so that ends one too.
+struct LineSplitter {
+    private var partial = Data()
+
+    mutating func append(_ chunk: Data) -> [String] {
+        partial.append(chunk)
+        guard partial.count <= 16_384 else { return finish() }
+        guard let end = partial.lastIndex(where: { $0 == 0x0A || $0 == 0x0D }) else { return [] }
+        let complete = Data(partial[...end])
+        partial = Data(partial[(end + 1)...])
+        return Self.lines(complete)
+    }
+
+    mutating func finish() -> [String] {
+        defer { partial = Data() }
+        return Self.lines(partial)
+    }
+
+    private static func lines(_ data: Data) -> [String] {
+        data.split(whereSeparator: { $0 == 0x0A || $0 == 0x0D }).map { String(decoding: $0, as: UTF8.self).displayText }
+    }
+}
+
 enum UpdaterRunner {
-    static func run(_ command: UpdaterCommand, in checkout: UpdaterCheckout,
+    static func run(_ command: UpdaterCommand, in checkout: UpdaterCheckout, onOutput: UpdaterOutput? = nil,
                     verifyApproval: (@Sendable () throws -> Void)? = nil) async throws -> UpdaterResult {
-        try await withCheckedThrowingContinuation { continuation in
-            let supervisor = Supervisor(command, checkout: checkout, verifyApproval: verifyApproval, continuation: continuation)
-            supervisor.start()
-        }
+        let supervisor = Supervisor(command, checkout: checkout, onOutput: onOutput, verifyApproval: verifyApproval)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { supervisor.start($0) }
+        } onCancel: { supervisor.cancel() }
     }
 }
 
@@ -21,7 +47,10 @@ private final class Supervisor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "org.pm5.desktop.updater")
     private let command: UpdaterCommand
     private let checkout: UpdaterCheckout
+    private let onOutput: UpdaterOutput?
     private let verifyApproval: (@Sendable () throws -> Void)?
+    private var outputLines = LineSplitter()
+    private var errorLines = LineSplitter()
     private var continuation: CheckedContinuation<UpdaterResult, Error>?
     private let process = Process()
     private let input = Pipe()
@@ -32,6 +61,7 @@ private final class Supervisor: @unchecked Sendable {
     private var secondaryDeadline: DispatchSourceTimer?
     private var stdout = Data()
     private var stderr = Data()
+    private var reportOutputExceeded = false
     private var openStreams = 2
     private var exitCode: Int32?
     private var failure: Error?
@@ -39,15 +69,34 @@ private final class Supervisor: @unchecked Sendable {
     private var readBuffer = [UInt8](repeating: 0, count: 16_384)
     private let limit = 256 * 1024
 
-    init(_ command: UpdaterCommand, checkout: UpdaterCheckout, verifyApproval: (@Sendable () throws -> Void)?,
-         continuation: CheckedContinuation<UpdaterResult, Error>) {
+    private var cancelRequested = false
+
+    init(_ command: UpdaterCommand, checkout: UpdaterCheckout, onOutput: UpdaterOutput?,
+         verifyApproval: (@Sendable () throws -> Void)?) {
         self.command = command
         self.checkout = checkout
+        self.onOutput = onOutput
         self.verifyApproval = verifyApproval
-        self.continuation = continuation
     }
 
-    func start() { queue.async { self.launch() } }
+    func start(_ continuation: CheckedContinuation<UpdaterResult, Error>) {
+        queue.async {
+            self.continuation = continuation
+            if self.cancelRequested {
+                self.finish(.failure(DesktopError.cancelled(self.command.name)))
+                return
+            }
+            self.launch()
+        }
+    }
+
+    func cancel() {
+        guard command.isCancellable else { return }
+        queue.async {
+            self.cancelRequested = true
+            self.stop(with: DesktopError.cancelled(self.command.name))
+        }
+    }
 
     private func launch() {
         do {
@@ -116,11 +165,24 @@ private final class Supervisor: @unchecked Sendable {
 
     private func receive(_ chunk: Data, isOutput: Bool) {
         guard failure == nil else { return }
+        if let onOutput {
+            let lines = isOutput ? outputLines.append(chunk) : errorLines.append(chunk)
+            if !lines.isEmpty { onOutput(lines) }
+        }
         let count = isOutput ? stdout.count : stderr.count
-        let requiresCompleteOutput = !command.keepsOutputTail || (command.approval != nil && !suppliedConfirmation)
-        if count + chunk.count > limit && requiresCompleteOutput {
-            stop(with: DesktopError.outputLimit)
-            return
+        if count + chunk.count > limit {
+            if command.isReadOnlyReport {
+                // Keep early findings on stdout and the final diagnostic on stderr.
+                // Continue draining so we can distinguish a failed report from an oversized successful one.
+                reportOutputExceeded = true
+                if isOutput {
+                    if count < limit { stdout.append(chunk.prefix(limit - count)) }
+                    return
+                }
+            } else if !command.keepsOutputTail || (command.approval != nil && !suppliedConfirmation) {
+                stop(with: DesktopError.outputLimit)
+                return
+            }
         }
         if isOutput { append(chunk, to: &stdout, limit: limit) } else { append(chunk, to: &stderr, limit: limit) }
         guard isOutput, let approval = command.approval, !suppliedConfirmation else { return }
@@ -153,19 +215,39 @@ private final class Supervisor: @unchecked Sendable {
     private func settle() {
         guard failure == nil, let exitCode, openStreams == 0 else { return }
         if exitCode != 0 {
-            let message = String(decoding: stderr.isEmpty ? stdout : stderr, as: UTF8.self).displayText
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let details = String(message.suffix(2_000))
+            let details = failureDetails()
             var summary = details.isEmpty ? "\(command.name) failed (exit \(exitCode))." : details
             if suppliedConfirmation {
                 summary += "\nA firmware stage may already have run. Keep the PM5 powered and check USB before retrying."
             }
             finish(.failure(DesktopError.updaterFailure(summary)))
+        } else if reportOutputExceeded {
+            finish(.failure(DesktopError.outputLimit))
         } else if command.approval != nil && !suppliedConfirmation {
             finish(.failure(DesktopError.stalePlan))
         } else {
             finish(.success(UpdaterResult(stdout: stdout, stderr: stderr)))
         }
+    }
+
+    private func failureDetails() -> String {
+        func displayMessage(_ data: Data) -> String {
+            String(decoding: data, as: UTF8.self).displayText.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        let excerptLimit = 2_000
+        guard command.isReadOnlyReport else {
+            return String(displayMessage(stderr.isEmpty ? stdout : stderr).suffix(excerptLimit))
+        }
+        let output = displayMessage(stdout).utf8
+        let errors = displayMessage(stderr).utf8
+        let outputExcerpt = String(decoding: output.prefix(excerptLimit), as: UTF8.self)
+            + (output.count > excerptLimit ? "…" : "")
+        let errorExcerpt = (errors.count > excerptLimit ? "…" : "")
+            + String(decoding: errors.suffix(excerptLimit), as: UTF8.self)
+        if outputExcerpt.isEmpty { return errorExcerpt }
+        if errorExcerpt.isEmpty { return outputExcerpt }
+        return outputExcerpt + "\n\n" + errorExcerpt
     }
 
     private func stop(with error: Error) {
@@ -209,6 +291,10 @@ private final class Supervisor: @unchecked Sendable {
         sources.removeAll()
         process.terminationHandler = nil
         try? input.fileHandleForWriting.close()
+        if let onOutput {
+            let lines = outputLines.finish() + errorLines.finish()
+            if !lines.isEmpty { onOutput(lines) }
+        }
         let pending = continuation
         continuation = nil
         pending?.resume(with: result)

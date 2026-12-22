@@ -35,6 +35,9 @@ actor PM5RecoveryJournal {
         var previousOTA: OTAEntry?
         // Optional for backwards-compatible decoding of existing schema-1 files.
         var osFlash: OSFlashEntry?
+        // An endpoint is not a hardware identity. Once a device might hold a
+        // private trace, only a capture in the current connection is trusted.
+        var sessionOnlyTraces: Bool?
         var resetID: UUID?
         var requiresFreshValidation: Bool { resetID != nil }
     }
@@ -118,6 +121,10 @@ actor PM5RecoveryJournal {
         loadedBytes = bytes
         blocked = false
         return snapshot(candidate)
+    }
+
+    func restrictDeviceTraces() throws -> Snapshot {
+        try commit { $0.sessionOnlyTraces = true }
     }
 
     func requireRFRecovery(_ context: PM5DeviceContext) throws -> Snapshot {
@@ -308,7 +315,10 @@ actor PM5RecoveryJournal {
             blocked = true
             throw PM5StorageError.changedOnDisk
         }
-        _ = try commit { if $0.resetID == resetID { $0.resetID = nil } }
+        _ = try commit {
+            $0.sessionOnlyTraces = true
+            $0.resetID = nil
+        }
         do {
             guard try fingerprintIfPresent(marker) == loadedResetStamp else { throw PM5StorageError.changedOnDisk }
             if loadedResetStamp != nil { try FileManager.default.removeItem(at: marker) }

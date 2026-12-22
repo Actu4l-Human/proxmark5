@@ -3,7 +3,7 @@
 - [PM5-Companion](PM5-Companion/README.md): the iPhone app. Open [Proxmark5.xcodeproj](PM5-Companion/Proxmark5.xcodeproj) in Xcode.
 - [PM5-Updates](PM5-Updates/README.md): prepare official PM5 and BWM firmware locally. Preparation does not flash a device.
 - [PM5-Client](PM5-Client/README.md): launch the desktop client built by the updater from the same PM5 checkout as the firmware.
-- [PM5-Desktop](PM5-Desktop/README.md): native Mac dashboard for USB diagnostics, firmware preparation and handoff, and offline comparison of Companion memory exports. Disconnect Companion and close other clients before using the USB tools.
+- [PM5-Desktop](PM5-Desktop/README.md): native Mac app to check and update a PM5 over USB, find, read and write tags, prepare firmware for the iPhone, and compare tag memory. Disconnect Companion and close other clients before using a PM5 over USB.
 
 ## Prepare firmware and the matching desktop client
 

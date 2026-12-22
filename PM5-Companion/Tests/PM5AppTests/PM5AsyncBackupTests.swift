@@ -45,6 +45,24 @@ final class PM5AsyncBackupTests: XCTestCase {
         XCTAssertEqual(model.savedDumps, backups)
     }
 
+    func testNTAG215WritesPage40OnlyAfterBackupAndRejectsLockedPage() async throws {
+        let (model, ble, path, _) = try await makeModel()
+        ble.configureNTAG215()
+        ble.onPageWrite = { [weak self] in
+            XCTAssertEqual(try? self?.diskDumps(path).first?.bytes, Data(repeating: 0, count: 4))
+        }
+        model.writeType2Page(page: 40, contents: "01020304")
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.errorText)
+        XCTAssertEqual(ble.type2Writes, 1)
+        XCTAssertEqual(ble.type2Memory?.subdata(in: 160..<164), Data([1,2,3,4]))
+        ble.type2Memory?[130 * 4] = 2
+        model.writeType2Page(page: 40, contents: "05060708")
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains(PM5FeatureError.memoryAccessDenied.localizedDescription) == true)
+        XCTAssertEqual(ble.type2Writes, 1, "The locked write must send zero additional WRITE frames")
+    }
+
     func testFailedType2BackupPreservesVaultAndDoesNotWriteTag() async throws {
         let (model, ble, path, original) = try await makeModel { _, _ in
             throw CocoaError(.fileWriteNoPermission)
@@ -150,6 +168,198 @@ final class PM5AsyncBackupTests: XCTestCase {
         XCTAssertFalse(model.isConnected)
         XCTAssertFalse(model.rfShutdownUnconfirmed)
         XCTAssertNil(model.errorText, "Intentional background cancellation should not present a failure alert")
+    }
+
+    func testNDEFWriteBacksUpAllMemoryThenCommitsLengthLast() async throws {
+        let (model, ble, path, _) = try await makeModel()
+        ble.configureNTAG215()
+        let original = try XCTUnwrap(ble.type2Memory).prefix(128 * 4)
+        ble.onPageWrite = { [weak self] in
+            XCTAssertEqual(try? self?.diskDumps(path).first?.bytes, original)
+        }
+        let uri = "https://example.com/a"
+        model.writeType2NDEF(.uri(uri))
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.errorText)
+        XCTAssertEqual(model.savedDumps.first?.bytes, original)
+        let memory = try XCTUnwrap(ble.type2Memory)
+        XCTAssertEqual(try PM5NDEF.parseType2(memory.dropFirst(16)).map(\.value), [uri])
+        XCTAssertEqual(ble.pageWrites.first?[1], 4)
+        XCTAssertEqual(ble.pageWrites.first?[3], 0)
+        XCTAssertEqual(ble.pageWrites.last?[1], 4)
+        XCTAssertNotEqual(ble.pageWrites.last?[3], 0)
+    }
+
+    func testBlankNDEFUserAreaCanBeWrittenAndReadBack() async throws {
+        let (model, ble, path, _) = try await makeModel()
+        ble.configureNTAG215()
+        ble.type2Memory?.replaceSubrange(16..<19, with: [0, 0, 0])
+        let original = try XCTUnwrap(ble.type2Memory).prefix(512)
+        model.writeType2NDEF(.text("blank spare"))
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.errorText)
+        XCTAssertEqual(try diskDumps(path).first?.bytes, original)
+        let memory = try XCTUnwrap(ble.type2Memory)
+        XCTAssertEqual(try PM5NDEF.parseType2(memory.dropFirst(16)).map(\.value), ["blank spare"])
+    }
+
+    func testShortNDEFRefusesProtectedOrUnverifiablePagesBeforeInvalidatingLength() async throws {
+        let (model, ble, path, original) = try await makeModel()
+        for reason in ["AUTH0", "unknown version", "mismatched capacity", "static lock"] {
+            ble.configureNTAG215()
+            switch reason {
+            case "AUTH0": ble.type2Memory?[130 * 4 + 7] = 6
+            case "unknown version": ble.type2Version = nil
+            case "mismatched capacity": ble.type2Version?[6] = 0x0F
+            default: ble.type2Memory?[10] = 1 << 6
+            }
+            let before = ble.type2Memory
+            model.errorText = nil
+            model.writeType2NDEF(.text("ab")) // pages 4–6
+            await model.waitForDeviceOperation()
+            XCTAssertNotNil(model.errorText, reason)
+            XCTAssertEqual(ble.type2Writes, 0, reason)
+            XCTAssertEqual(ble.type2Memory, before, reason)
+            XCTAssertEqual(try diskDumps(path), [original], reason)
+        }
+    }
+
+    func testReservedBytesInMessageOrPagePaddingRejectNDEFBeforeBackup() async throws {
+        let (model, ble, path, original) = try await makeModel()
+        // With a five-byte control and "ab", the terminator is at physical byte 32.
+        for position: UInt8 in [0x31, 0x41] { // byte 25 in message, byte 33 in padding
+            ble.configureNTAG215()
+            ble.type2Memory?.replaceSubrange(16..<22, with: [2, 3, position, 1, 3, 0xFE])
+            model.errorText = nil
+            model.writeType2NDEF(.text("ab"))
+            await model.waitForDeviceOperation()
+            XCTAssertEqual(model.errorText, PM5FeatureError.memoryAccessDenied.localizedDescription)
+            XCTAssertEqual(ble.type2Writes, 0)
+            XCTAssertEqual(try diskDumps(path), [original])
+        }
+    }
+
+    func testNDEFExtendedLengthStaysEmptyUntilLastAckAcrossPageBoundaries() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        // Reserve bytes 480–481 and 482–483, outside the extended message.
+        let lock = Data([1, 3, 0xF0, 0x0C, 0x35])
+        for prefix in [lock, lock + Data([2, 3, 0xF2, 2, 5])] {
+            ble.configureNTAG215()
+            let start = ble.pageWrites.count
+            let previous = try PM5NDEF.encodeMessage(.text("old"))
+            let data = prefix + Data([3, UInt8(previous.count)]) + previous + Data([0xFE])
+            ble.type2Memory?.replaceSubrange(16..<(16 + data.count), with: data)
+            var snapshot = try XCTUnwrap(ble.type2Memory)
+            let message = String(repeating: "a", count: 270)
+            model.writeType2NDEF(.text(message))
+            await model.waitForDeviceOperation()
+            XCTAssertNil(model.errorText)
+            let writes = ble.pageWrites.dropFirst(start)
+            let final = try XCTUnwrap(writes.last)
+            for frame in writes.dropLast() {
+                let offset = Int(frame[1]) * 4
+                snapshot.replaceSubrange(offset..<(offset + 4), with: frame.dropFirst(2))
+                guard snapshot[16 + prefix.count + 1] == 0 else {
+                    return XCTFail("Interrupted write exposes a nonempty NDEF length")
+                }
+                XCTAssertTrue(try PM5NDEF.parseType2(snapshot.dropFirst(16)).isEmpty)
+            }
+            XCTAssertEqual(Int(final[1]), 4 + (prefix.count + 1) / 4)
+            let committed = try XCTUnwrap(ble.type2Memory)
+            XCTAssertEqual(try PM5NDEF.parseType2(committed.dropFirst(16)).map(\.value), [message])
+        }
+    }
+
+    func testEmulatorRequiresCompleteReadbackAndClearsOnDisconnect() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        model.readType2Dump()
+        await model.waitForDeviceOperation()
+        let dump = try XCTUnwrap(model.latestDump)
+        model.loadEmulatorImage(dump)
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(model.loadedEmulatorImage?.name, dump.name)
+        XCTAssertEqual(ble.emulatorReads, 2)
+        XCTAssertTrue(ble.emulator[72..<(56 + dump.bytes.count)].elementsEqual(dump.bytes.dropFirst(16)))
+        model.startLoadedEmulation()
+        await model.waitForDeviceOperation()
+        XCTAssertEqual(ble.simulationRequest, Data([7]) + Data(count: 68))
+        ble.disconnect()
+        XCTAssertNil(model.loadedEmulatorImage)
+    }
+
+    func testEmulatorRejectsWrongFamilyAndCorruptSecondChunk() async throws {
+        let (model, ble, _, other) = try await makeModel()
+        model.loadEmulatorImage(other)
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(ble.emulator.isEmpty)
+        XCTAssertNil(model.loadedEmulatorImage)
+        ble.configureNTAG215()
+        let dump = SavedDump(name: "Test", family: "NFC Type 2", uid: "test", bytes: try XCTUnwrap(ble.type2Memory).prefix(512))
+        model.loadEmulatorImage(dump)
+        await model.waitForDeviceOperation()
+        XCTAssertNotNil(model.loadedEmulatorImage)
+        ble.corruptSecondChunk = true
+        model.loadEmulatorImage(dump)
+        await model.waitForDeviceOperation()
+        XCTAssertNil(model.loadedEmulatorImage)
+        XCTAssertTrue(model.errorText?.contains("verification mismatch") == true)
+        model.startLoadedEmulation()
+        await model.waitForDeviceOperation()
+        XCTAssertNil(ble.simulationRequest)
+    }
+
+    func testManualEmulationClearsPriorImageEvenAfterFailedLoadOrInvalidation() async throws {
+        for state in ["verified", "failed", "invalidated"] {
+            let (model, ble, _, _) = try await makeModel()
+            ble.configureNTAG215()
+            let dump = SavedDump(name: "Test", family: "NFC Type 2", uid: "test",
+                                 bytes: try XCTUnwrap(ble.type2Memory).prefix(512))
+            ble.corruptSecondChunk = state == "failed"
+            model.loadEmulatorImage(dump)
+            await model.waitForDeviceOperation()
+            ble.corruptSecondChunk = false
+            if state == "invalidated" {
+                model.scanISO14443A()
+                await model.waitForDeviceOperation()
+            }
+            XCTAssertEqual(model.loadedEmulatorImage != nil, state == "verified", state)
+            XCTAssertTrue(ble.emulator.contains { $0 != 0 })
+            model.errorText = nil
+            model.startHFEmulation(tagType: 7, uid: "04112233445566")
+            await model.waitForDeviceOperation()
+            XCTAssertNil(model.errorText, state)
+            XCTAssertNil(model.loadedEmulatorImage)
+            XCTAssertEqual(ble.memoryAtSimulation, Data(count: 8192), state)
+            XCTAssertEqual(ble.simulationRequest?.prefix(3), Data([7, 0x20, 0]))
+            model.stopLongOperation()
+            await model.waitForDeviceOperation()
+        }
+    }
+
+    func testManualEmulationRefusesFailedClearOrNonzeroReadback() async throws {
+        for failure in ["clear", "tail"] {
+            let (model, ble, _, _) = try await makeModel()
+            ble.rejectEmulatorWrite = failure == "clear"
+            ble.corruptLastByte = failure == "tail"
+            model.startHFEmulation(tagType: 2, uid: "04112233")
+            await model.waitForDeviceOperation()
+            XCTAssertNotNil(model.errorText, failure)
+            XCTAssertNil(ble.simulationRequest, failure)
+            XCTAssertEqual(model.radioMode, .none)
+            XCTAssertFalse(model.isBusy)
+            XCTAssertTrue(model.canUseRF, "An acknowledged refusal is not a lost link")
+        }
+    }
+
+    func testNDEFLockedTailPreventsEvenTheFirstWrite() async throws {
+        let (model, ble, _, _) = try await makeModel()
+        ble.configureNTAG215()
+        ble.type2Memory?[130 * 4] = 1
+        model.writeType2NDEF(.text(String(repeating: "a", count: 80)))
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.errorText?.contains(PM5FeatureError.memoryAccessDenied.localizedDescription) == true)
+        XCTAssertEqual(ble.type2Writes, 0)
     }
 
     func testType2BackupReplacesNDEFWithItsOwnEmptyInterpretation() async throws {
@@ -309,7 +519,20 @@ final class PM5AsyncBackupTests: XCTestCase {
 }
 
 @MainActor
-private final class BackupBLE: PM5BLETransport {
+final class BackupBLE: PM5BLETransport {
+    var selectionSAK: UInt8 = 0
+    var selectionUID: Data? = Data([0x04, 0x11, 0x22, 0x33])
+    var sectorResponse: ((Data) -> Data?)?
+    private(set) var hasPrivateTrace = false
+    private(set) var traceDownloads = 0
+    private(set) var emulator = Data()
+    private(set) var emulatorReads = 0
+    private(set) var simulationRequest: Data?
+    private(set) var memoryAtSimulation: Data?
+    var corruptSecondChunk = false
+    var rejectEmulatorWrite = false
+    var corruptLastByte = false
+    private(set) var sectorRequests = 0
     var onDevicesChange: (([PM5BLECentral.NearbyDevice]) -> Void)?
     var onStateChange: ((PM5BLECentral.ConnectionState) -> Void)?
     var onReady: (() -> Void)?
@@ -318,10 +541,22 @@ private final class BackupBLE: PM5BLETransport {
     var didConfigure: (() -> Void)?
     var didDropField: (() -> Void)?
     var didPing: (() -> Void)?
-    private(set) var type2Writes = 0
+    private(set) var pageWrites: [Data] = []
+    var type2Writes: Int { pageWrites.count }
     private(set) var typeVWrites = 0
     private var written = false
     var type2Memory: Data?
+    var type2Version: Data?
+    var onPageWrite: (() -> Void)?
+
+    func configureNTAG215() {
+        type2Version = Data([0, 4, 4, 2, 1, 0, 0x11, 3])
+        var memory = Data(repeating: 0, count: 135 * 4)
+        memory.replaceSubrange(12..<19, with: [0xE1, 0x10, 0x3E, 0, 3, 0, 0xFE])
+        memory[130 * 4 + 7] = 0xFF
+        type2Memory = memory
+    }
+
     func scan() {}
     func stopScan() {}
     func connect(to id: UUID) {}
@@ -330,7 +565,32 @@ private final class BackupBLE: PM5BLETransport {
         let command = PM5Wire.word16(data, at: 6)!
         let body = Data(data.dropFirst(8).dropLast(2))
         var payload = Data()
+        var status: UInt8 = 0
         switch command {
+        case 0x0602:
+            guard !rejectEmulatorWrite else { status = 0xFF; break }
+            if body[4] == 1 { emulator = Data(count: 8192) }
+            let offset = Int(PM5Wire.word16(body, at: 0)!) * 4
+            let end = offset + Int(body[2]) * 4
+            guard end <= emulator.count, body[3] == 4, body.count == end - offset + 5 else { status = 0xFF; break }
+            emulator.replaceSubrange(offset..<end, with: body.dropFirst(5))
+            if corruptLastByte { emulator[8191] = 1 }
+        case 0x0603:
+            emulatorReads += 1
+            let offset = Int(PM5Wire.word16(body, at: 0)!) * 4
+            let end = offset + Int(body[2]) * 4
+            guard end <= emulator.count, end > offset else { status = 0xFF; break }
+            payload = emulator.subdata(in: offset..<end)
+            if corruptSecondChunk && offset != 0 { payload[0] ^= 1 }
+        case 0x0384:
+            memoryAtSimulation = emulator
+            simulationRequest = body
+        case PM5Command.downloadBigBuf: traceDownloads += 1
+        case PM5Command.hf14aSniff: hasPrivateTrace = false
+        case 0x0621:
+            hasPrivateTrace = true
+            sectorRequests += 1
+            if let bytes = sectorResponse?(body) { payload = bytes } else { status = 0xFF }
         case PM5Wire.Command.ping: payload = body
         case PM5Wire.Command.version:
             payload = Data(PM5Wire.le32(1) + PM5Wire.le32(1) + PM5Wire.le32(4)) + Data("test".utf8)
@@ -351,12 +611,19 @@ private final class BackupBLE: PM5BLETransport {
         case PM5TypeA.reader:
             let frame = Data(body.dropFirst(16))
             if frame.isEmpty {
+                if PM5Wire.word32(body, at: 0)! & (1 << 17) != 0 { hasPrivateTrace = false }
+                guard let selectionUID else { payload = Data(count: 4); break }
                 var card = Data(repeating: 0, count: 19)
-                card.replaceSubrange(0..<4, with: [0x04, 0x11, 0x22, 0x33])
-                card[10] = 4
+                card.replaceSubrange(0..<selectionUID.count, with: selectionUID)
+                card[10] = UInt8(selectionUID.count)
+                card[13] = selectionSAK
                 payload = Data([19, 0, 1, 0]) + card
+            } else if frame[0] == 0x60 {
+                let version = type2Version ?? Data()
+                payload = Data([UInt8(version.count + 2), 0, 0, 0]) + version + Data(PM5Wire.le16(PM5Wire.crcA(Array(version))))
             } else if frame[0] == 0xA2 {
-                type2Writes += 1
+                onPageWrite?()
+                pageWrites.append(frame)
                 written = true
                 if type2Memory != nil {
                     let offset = Int(frame[1]) * 4
@@ -376,10 +643,17 @@ private final class BackupBLE: PM5BLETransport {
         default: break
         }
         let response = Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(payload.count) | 0x8000)
-            + [0, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))
+            + [status, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))
         Task { @MainActor in
             completion(.success(()))
-            if command != PM5Command.hfDropField { self.onBytes?(response) }
+            if command == PM5Wire.Command.status {
+                let text = Data([0, 0]) + Data("traceLen=10".utf8)
+                self.onBytes?(Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(text.count) | 0x8000)
+                    + [0, 0] + PM5Wire.le16(PM5Wire.Command.debugPrintString)) + text + Data(PM5Wire.le16(PM5Wire.noResponseCRC)))
+            }
+            if ![PM5Command.hfDropField, PM5Command.breakLoop, PM5Command.hf14aSniff, PM5Command.hf14aSimulate].contains(command) {
+                self.onBytes?(response)
+            }
             await Task.yield()
             if command == 0x011A { self.didConfigure?() }
             if command == PM5Command.hfDropField { self.didDropField?() }
@@ -389,7 +663,7 @@ private final class BackupBLE: PM5BLETransport {
 }
 
 @MainActor
-private final class BackupWiFi: PM5WiFiTransporting {
+final class BackupWiFi: PM5WiFiTransporting {
     var onStateChange: ((PM5WiFiTransport.State) -> Void)?
     var onReady: (() -> Void)?
     var onDisconnect: ((String?) -> Void)?

@@ -8,6 +8,8 @@
     <string>PM5 Desktop</string>
     <key>CFBundleExecutable</key>
     <string>PM5Desktop</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.example.PM5Desktop</string>
     <key>CFBundleName</key>

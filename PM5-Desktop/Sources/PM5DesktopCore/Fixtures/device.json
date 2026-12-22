@@ -1,7 +1,7 @@
 {
   "port": "/dev/cu.usbmodemFixture01", "nonce_ping_verified": true,
-  "version_text": "private serial in a raw version banner",
-  "os_line": "Iceman/master/v4.21611-900-gc1dc5df9e-suspect 2026-12-20 09:23:17 9f8e7d6c5b",
+  "version_text": "private serial in a raw version banner\n  Usercode... 0x00001200\n",
+  "os_line": "Iceman/master/v4.21611-878-gc966a5475-suspect 2026-11-20 18:02:44 1a2b3c4d5e",
   "bootrom_line": "v4.21611-900-gc1dc5df9e-suspect",
   "capabilities_hex": "0d0000000000000000000080000000000202", "capabilities_version": 13,
   "capabilities_v13": {"is_pm5": true, "has_bwm": true, "has_hf_a": true, "has_iso15693": true, "has_lf": true, "maximum_payload": 2048},

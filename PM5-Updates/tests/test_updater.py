@@ -74,6 +74,16 @@ class SafetyTests(unittest.TestCase):
         self.updater = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.updater)
 
+    def test_closed_stdin_at_the_flash_prompt_cancels(self):
+        with patch('builtins.input', side_effect=EOFError):
+            with self.assertRaisesRegex(ValueError, r'^Cancelled; no firmware written\.$'):
+                self.updater.confirm_flash(False)
+
+    def test_missing_record_field_is_explained(self):
+        message = self.updater.describe_error(KeyError('sha256'))
+        self.assertIn('sha256', message)
+        self.assertIn('status', message)
+
     def prepared_root(self, directory):
         """Point DATA at a folder holding fake checkouts, images and matching records."""
         self.updater.DATA = data = pathlib.Path(directory)
@@ -204,6 +214,41 @@ class SafetyTests(unittest.TestCase):
         tree = [{'idVendor': 0x2D2D, 'idProduct': 0x504D,
                  'IORegistryEntryChildren': [{'IODialinDevice': '/dev/tty.usbmodem321'}]}]
         self.assertEqual(['/dev/tty.usbmodem321'], self.updater.macos_ports(tree))
+
+    def test_linux_detection_matches_proxmark_ids_and_skips_others(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            sysfs = root / 'class' / 'tty'
+
+            def device(index, vendor, product):
+                usb = root / 'devices' / 'usb1' / f'1-{index}'
+                interface = usb / f'1-{index}:1.0'
+                interface.mkdir(parents=True)
+                (usb / 'idVendor').write_text(vendor + '\n')
+                if product is not None:
+                    (usb / 'idProduct').write_text(product + '\n')
+                tty = sysfs / f'ttyACM{index}'
+                tty.mkdir(parents=True)
+                (tty / 'device').symlink_to(interface, target_is_directory=True)
+
+            device(0, '9ac4', '4b8f')
+            device(1, '1234', '5678')
+            device(2, '9ac4', None)
+            device(3, 'bad-id', '504D')
+            self.assertEqual(['/dev/ttyACM0'], self.updater.linux_ports(sysfs))
+            device(4, '2D2D', '504D')
+            self.assertEqual(['/dev/ttyACM0', '/dev/ttyACM4'], self.updater.linux_ports(sysfs))
+
+    def test_detect_ports_dispatches_by_platform(self):
+        with patch('sys.platform', 'linux'), patch.object(self.updater, 'linux_ports', return_value=['/dev/ttyACM1']), \
+                patch.object(self.updater.subprocess, 'run', side_effect=AssertionError('unexpected IORegistry probe')):
+            self.assertEqual(['/dev/ttyACM1'], self.updater.detect_ports())
+            self.assertEqual('/dev/ttyACM0', self.updater.resolve_port('/dev/ttyACM0'))
+        with patch('sys.platform', 'win32'):
+            with self.assertRaisesRegex(ValueError, r'^Automatic USB detection supports macOS and Linux\. Specify --port explicitly\.$'):
+                self.updater.detect_ports()
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, '/dev/ttyACM0'):
+            self.updater.usb_port('not-a-serial-port')
 
     def test_auto_selects_one_port(self):
         with patch.object(self.updater, 'detect_ports', return_value=['/dev/cu.usbmodem123']):

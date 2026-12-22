@@ -157,6 +157,33 @@ final class PM5TuningTests: XCTestCase {
         XCTAssertTrue(model.tuning.liveSamples.isEmpty)
     }
 
+    func testSweepBaselineRestoredOnlyForTheSameEndpoint() async throws {
+        let id = UUID()
+        let (model, ble) = try await connected(endpoint: id)
+        model.measureAntennaSweep()
+        await model.waitForDeviceOperation()
+        let original = try XCTUnwrap(model.tuning.sweep)
+        model.captureSweepBaseline()
+        func reconnect(_ endpoint: UUID) async {
+            model.disconnect()
+            await model.waitForBackgroundCleanup()
+            XCTAssertNil(model.tuning.sweepBaseline)
+            model.connect(to: endpoint)
+            ble.onReady?()
+            await model.waitForDeviceOperation()
+            XCTAssertTrue(model.canUseRF)
+        }
+        await reconnect(id)
+        XCTAssertEqual(model.tuning.sweepBaseline, original)
+        await reconnect(UUID())
+        XCTAssertNil(model.tuning.sweepBaseline)
+        await reconnect(id)
+        XCTAssertEqual(model.tuning.sweepBaseline, original)
+        model.clearSweepBaseline()
+        await reconnect(id)
+        XCTAssertNil(model.tuning.sweepBaseline)
+    }
+
     func testSweepBaselineStaysAtTheFirstMeasurementAcrossAnotherSweep() async throws {
         let (model, ble) = try await connected()
         model.measureAntennaSweep()
@@ -192,7 +219,8 @@ final class PM5TuningTests: XCTestCase {
         XCTAssertEqual(noLF.tuning.rgbState, .released)
     }
 
-    private func connected(osLabel: String = "build-gc1dc5df9e-suspect", hasLF: Bool = true) async throws -> (PM5ViewModel, TuningBLE) {
+    private func connected(osLabel: String = "build-gc1dc5df9e-suspect", hasLF: Bool = true,
+                           endpoint: UUID = UUID()) async throws -> (PM5ViewModel, TuningBLE) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: root) }
@@ -204,6 +232,7 @@ final class PM5TuningTests: XCTestCase {
                                    dumpLocation: { root.appendingPathComponent("dumps.json") }),
             defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         await model.waitForVaultOperations()
+        model.connect(to: endpoint)
         ble.onReady?()
         await model.waitForDeviceOperation()
         XCTAssertTrue(model.canUseRF)

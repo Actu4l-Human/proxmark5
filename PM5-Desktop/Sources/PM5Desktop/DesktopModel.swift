@@ -5,211 +5,381 @@ import PM5DesktopCore
 
 @MainActor @Observable final class DesktopModel {
     enum Page: String, CaseIterable, Identifiable {
-        case device = "USB device", builds = "Firmware builds", transfer = "Send to iPhone", memory = "Memory compare"
+        case device = "Device", tags = "Tags", firmware = "Firmware", memory = "Memory"
         var id: Self { self }
         var icon: String {
             switch self {
             case .device: return "cable.connector"
-            case .builds: return "shippingbox"
-            case .transfer: return "iphone.and.arrow.right.outward"
+            case .tags: return "wave.3.right"
+            case .firmware: return "shippingbox"
             case .memory: return "doc.on.doc"
             }
         }
     }
 
-    enum MemorySlot: String, Identifiable {
-        case reference, candidate
-        var id: Self { self }
+    enum MemorySlot { case reference, candidate }
+    enum Handoff { case airDrop, finder }
+
+    /// The updater command that is running.
+    struct Activity {
+        fileprivate(set) var title: String
+        let canCancel: Bool
+        let startedAt = Date()
+        fileprivate(set) var update: UpdateProgress?
+        fileprivate(set) var log: [String] = []
     }
 
+    /// What the last command did. It stays on screen until it is dismissed or replaced.
+    struct Outcome {
+        enum Kind { case success, failure, cancelled }
+        let kind: Kind
+        let title: String
+        var detail: String?
+        var log: [String] = []
+    }
+
+    /// What the Device page has to say about the connected PM5.
+    enum DeviceState {
+        case noDevice, severalDevices, needsFolder, unchecked
+        case blocked(String), current(USBApplyPlan), older(USBApplyPlan), update(USBApplyPlan)
+    }
+
+    private static let folderKey = "FirmwareFolder"
+    private static let maximumLogLines = 2_000
+
     let demo: Bool
-    var page: Page = .device
+    let session: PM5USBSession
+    var page = Page.device
+    private(set) var activity: Activity?
+    private(set) var outcome: Outcome?
+
+    var isChoosingFolder = false
     var candidate: UpdaterCheckout?
     private(set) var checkout: UpdaterCheckout?
-    private(set) var busy: String?
+    /// Offered again at the next launch. Trust itself is never remembered.
+    private(set) var rememberedFolder: URL?
+
+    private(set) var ports: [USBPort] = []
+    var port: USBPort?
+    private(set) var check: DeviceCheck?
+    private(set) var verification: [VerificationCheck] = []
+
     private(set) var status: BuildStatus?
-    private(set) var ports: [USBPort]?
-    var port: USBPort? { didSet { if oldValue != port { device = nil; plan = nil } } }
-    private(set) var device: DeviceSnapshot?
-    private(set) var plan: USBApplyPlan?
-    var includeBWM = false { didSet { if oldValue != includeBWM { transfer = nil } } }
-    private(set) var transfer: TransferArtifacts?
+    var includesModule = false
+
+    var isOpeningMemory = false
+    var openingSlot = MemorySlot.reference
     private var reference: MemoryFile?
     private var candidateMemory: MemoryFile?
     private(set) var difference: MemoryFile.Difference?
-    private(set) var notice: String?
-    var error: String?
 
-    init(demo: Bool) {
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let service = UpdaterService.shared
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var simulator: SimulatedPM5?
+
+    init(demo: Bool, defaults: UserDefaults = .standard) {
         self.demo = demo
-        if demo {
-            status = try? DesktopFixtures.status()
-            let sample = try? DesktopFixtures.device()
-            ports = sample.map { [$0.port] }
-            port = sample?.port
-            device = sample
-            if let sample, let status = self.status, let preview = try? DesktopFixtures.preview() {
-                plan = USBApplyPlan.make(port: sample.port, discovered: [sample.port], device: sample, status: status,
-                                         preview: preview, fpgaSHA256: String(repeating: "c", count: 64))
-            }
-            reference = try? DesktopFixtures.memory("memory-a")
-            candidateMemory = try? DesktopFixtures.memory("memory-b")
-            if let reference, let candidateMemory { difference = reference.compare(to: candidateMemory) }
+        self.defaults = defaults
+        let backups = demo ? FileManager.default.temporaryDirectory.appendingPathComponent("PM5 Desktop Demo", isDirectory: true)
+            : URL.applicationSupportDirectory.appendingPathComponent("PM5 Desktop/Backups", isDirectory: true)
+        session = PM5USBSession(backupFolder: backups)
+        guard demo else {
+            rememberedFolder = defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
+            return
         }
+        simulator = SimulatedPM5()
+        reference = try? DesktopFixtures.memory("memory-a")
+        candidateMemory = try? DesktopFixtures.memory("memory-b")
+        updateDifference()
+        guard let sample = try? DesktopFixtures.device(), let status = try? DesktopFixtures.status(),
+              let preview = try? DesktopFixtures.preview() else { return }
+        self.status = status
+        ports = [sample.port]
+        port = sample.port
+        let plan = try? USBApplyPlan.make(port: sample.port, discovered: [sample.port], device: sample, status: status,
+                                          preview: preview, fpgaSHA256: String(repeating: "c", count: 64))
+        check = DeviceCheck(device: sample, status: status, plan: plan, blocker: nil)
     }
 
-    var canUseUpdater: Bool { checkout != nil && busy == nil && !demo }
+    // MARK: - Folder
+
+    /// The updater can run: a folder is trusted and nothing else is in progress.
+    var canUseUpdater: Bool { checkout != nil && activity == nil && !demo }
 
     func selectCheckout(_ url: URL) {
-        guard busy == nil, !demo else { return }
+        guard activity == nil, !demo else { return }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        do { candidate = try UpdaterCheckout.validate(url) } catch { self.error = error.localizedDescription }
+        do { candidate = try UpdaterCheckout.validate(url) } catch { fail("Couldn’t use this folder", error) }
     }
 
     func approveCheckout() {
-        guard busy == nil, let candidate else { return }
+        guard activity == nil, let candidate else { return }
         self.candidate = nil
         checkout = candidate
+        rememberedFolder = candidate.root
+        defaults.set(candidate.root.path, forKey: Self.folderKey)
+        outcome = nil
+        check = nil
+        verification = []
         status = nil
-        ports = nil
-        port = nil
-        device = nil
-        plan = nil
-        includeBWM = false
-        transfer = nil
-        notice = nil
+        includesModule = false
+        refreshStatus()
     }
 
-    func refreshStatus() {
-        run("Reading prepared builds…") { checkout in
-            self.status = nil
-            self.plan = nil
-            self.transfer = nil
-            self.status = try await UpdaterService.shared.status(in: checkout)
+    func trustRememberedFolder() {
+        guard let rememberedFolder else { return }
+        selectCheckout(rememberedFolder)
+        approveCheckout()
+    }
+
+    // MARK: - Device
+
+    var deviceState: DeviceState {
+        if ports.isEmpty { return .noDevice }
+        if ports.count > 1 { return .severalDevices }
+        guard let check else { return checkout == nil && !demo ? .needsFolder : .unchecked }
+        if let blocker = check.blocker { return .blocked(blocker) }
+        guard let plan = check.plan else { return .unchecked }
+        return check.isCurrent ? .current(plan) : check.wouldDowngrade ? .older(plan) : .update(plan)
+    }
+
+    func portsChanged(_ ports: [USBPort]) {
+        self.ports = ports
+        if port.map(ports.contains) != true { port = ports.count == 1 ? ports.first : nil }
+        // An update restarts the PM5 and reads it again itself. After any other change it may be another PM5.
+        if activity?.update == nil {
+            check = nil
+            verification = []
         }
     }
 
-    func refreshPorts() {
-        run("Finding USB ports…") { checkout in
-            let selection = self.port
-            self.ports = nil
-            self.port = nil
-            self.device = nil
-            self.plan = nil
-            let discovered = try await UpdaterService.shared.ports(in: checkout)
-            self.ports = discovered
-            if discovered.count == 1 { self.port = discovered.first }
-            else if let selection, discovered.contains(selection) { self.port = selection }
-        }
-    }
-
-    func readDevice() {
-        guard let port else { return }
-        run("Reading device telemetry…") { checkout in
-            self.device = nil
-            self.plan = nil
-            self.device = try await UpdaterService.shared.device(on: port, in: checkout)
-        }
-    }
-
-    func prepare(_ command: UpdaterCommand) {
-        run("\(command.name)…") { checkout in
-            self.status = nil
-            self.transfer = nil
-            self.plan = nil
-            self.status = try await UpdaterService.shared.prepare(command, in: checkout)
-            self.notice = "\(command.name) finished. No device was written."
-        }
-    }
-
-    func preview() {
-        guard let port, device?.port == port else { return }
-        run("Validating the staged update…") { checkout in
-            self.plan = nil
-            let plan = try await UpdaterService.shared.preview(on: port, in: checkout)
-            self.status = plan.status
-            self.plan = plan
+    func checkForUpdate() {
+        run("Checking your PM5", failure: "Couldn’t check your PM5", usesUSB: true) { [self] checkout in
+            check = nil
+            verification = []
+            let result = try await service.check(in: checkout)
+            check = result
+            status = result.status
+            return nil
         }
     }
 
     func apply(_ plan: USBApplyPlan, acknowledged: Bool) {
-        guard plan == self.plan, port == plan.port, acknowledged else { return }
-        run("Applying firmware. Keep the PM5 connected and powered…") { checkout in
+        guard acknowledged else { return }
+        guard plan == check?.plan else { return fail("Nothing was installed", DesktopError.stalePlan) }
+        run("Updating your PM5", failure: "The update didn’t finish", canCancel: false, usesUSB: true,
+            update: UpdateProgress(includesModule: plan.includesBWM)) { [self] checkout in
             let power = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
-                                                               reason: "Staged PM5 firmware update")
+                                                               reason: "PM5 firmware update")
             defer { ProcessInfo.processInfo.endActivity(power) }
-            self.plan = nil
-            self.device = nil
-            self.port = nil
-            self.ports = nil
-            let log = try await UpdaterService.shared.apply(plan, acknowledgedExclusiveAccess: acknowledged, in: checkout)
-            // The old report and port may no longer describe the hardware after either reset.
-            self.notice = log.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("PASS ") }.joined(separator: "\n")
-            if self.notice?.isEmpty != false { self.notice = "Staged update complete. Refresh USB ports to read the running versions." }
+            check = nil
+            verification = []
+            try await service.apply(plan, acknowledgedExclusiveAccess: acknowledged, in: checkout, onOutput: output)
+            // The PM5 restarted and may be on another port, so show what it runs now.
+            check = try? await service.check(in: checkout)
+            return Outcome(kind: .success, title: "Your PM5 is updated",
+                           detail: "It restarted and reports the new versions.")
         }
     }
 
-    func exportFirmware() {
-        let selectedBWM = includeBWM
-        run("Validating wireless export…") { checkout in
-            self.transfer = nil
-            self.transfer = try await UpdaterService.shared.export(in: checkout, withBWM: selectedBWM)
+    func verify() {
+        run("Verifying your PM5", failure: "Couldn’t verify your PM5", usesUSB: true) { [self] checkout in
+            verification = []
+            verification = try await service.verify(in: checkout)
+            return nil
         }
     }
 
-    func revealFirmware(_ url: URL) {
-        guard let transfer, let status, let checkout, canUseUpdater, transfer.urls.contains(url) else { return }
-        run("Checking transfer files…") { _ in
-            let files = try await Task.detached(priority: .userInitiated) {
-                try TransferArtifacts.validate(in: checkout, status: status, includeBWM: transfer.bwmVersion != nil)
-            }.value
-            guard files.urls.contains(url) else { throw DesktopError.invalidArtifact }
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+    // MARK: - Tags
+
+    var canConnect: Bool { activity == nil && port != nil && session.state == .disconnected }
+
+    func connect() {
+        guard canConnect, let port else { return }
+        let transport: PM5USBTransport = simulator ?? USBSerialTransport(path: port.rawValue)
+        Task { await session.connect(over: transport) }
+    }
+
+    func disconnect() { Task { await session.disconnect() } }
+
+    func findTag() {
+        // The demo shows a different kind of tag each time.
+        if session.tag != nil { simulator?.nextCard() }
+        session.findTag()
+    }
+
+    // MARK: - Firmware
+
+    /// The steps that would make every image ready, in order. Nil when preparing again cannot help.
+    var missingSteps: [UpdaterCommand]? {
+        guard let status, !status.pm5.hasLocalEdits, !status.bwm.hasLocalEdits else { return nil }
+        var steps: [UpdaterCommand] = []
+        if status.pm5.needsDownload { steps.append(.fetchReviewed) }
+        if !status.pm5.isPrepared { steps.append(.build) }
+        // A build made without module support does not need a module image.
+        if !status.bwm.isPrepared, !(status.pm5.isPrepared && status.pm5.bwmEnabled == false) { steps.append(.bundledBWM) }
+        return steps
+    }
+
+    func refreshStatus() {
+        run("Reading the prepared firmware", failure: "Couldn’t read the prepared firmware") { [self] checkout in
+            status = try await service.status(in: checkout)
+            return nil
         }
     }
+
+    func prepare(_ steps: [UpdaterCommand]) {
+        guard !steps.isEmpty else { return }
+        run("Preparing firmware", failure: "The firmware isn’t ready") { [self] checkout in
+            check = nil
+            verification = []
+            var failure: Error?
+            do {
+                for step in steps {
+                    switch step.arguments {
+                    case UpdaterCommand.fetchReviewed.arguments: activity?.title = "Downloading the reviewed firmware sources"
+                    case UpdaterCommand.build.arguments: activity?.title = "Building the PM5 OS"
+                    default: activity?.title = "Selecting the module image"
+                    }
+                    try await service.prepare(step, in: checkout, onOutput: output)
+                }
+            } catch { failure = error }
+            // A step that failed or was cancelled can still have replaced the old image.
+            // A new task reads the status even though this one may be cancelled.
+            status = await Task { try? await service.status(in: checkout) }.value
+            if let failure { throw failure }
+            guard missingSteps?.isEmpty == true else {
+                return Outcome(kind: .success, title: "That step is finished",
+                               detail: "The firmware isn’t ready yet. Use Prepare Firmware to build what’s missing.")
+            }
+            return Outcome(kind: .success, title: "Firmware is ready", detail: "Nothing was written to a PM5.")
+        }
+    }
+
+    func runReport(_ command: UpdaterCommand, title: String, success: String, failure: String) {
+        run(title, failure: failure) { [self] checkout in
+            let report = try await service.report(command, in: checkout)
+            record(report.split(whereSeparator: \.isNewline).map(String.init))
+            return Outcome(kind: .success, title: success)
+        }
+    }
+
+    func send(_ handoff: Handoff) {
+        run("Preparing the files for your iPhone", failure: "Couldn’t prepare the files") { [self] checkout in
+            let files = try await service.export(in: checkout, withBWM: includesModule)
+            switch handoff {
+            case .finder: NSWorkspace.shared.activateFileViewerSelecting(files.urls)
+            case .airDrop:
+                guard let airDrop = NSSharingService(named: .sendViaAirDrop), airDrop.canPerform(withItems: files.urls) else {
+                    throw DesktopError.blocked("AirDrop isn’t available on this Mac. Use Show in Finder instead.")
+                }
+                airDrop.perform(withItems: files.urls)
+            }
+            return Outcome(kind: .success, title: "Ready to send", detail: files.urls.map(\.lastPathComponent).joined(separator: "\n"))
+        }
+    }
+
+    // MARK: - Memory
 
     func memory(_ slot: MemorySlot) -> MemoryFile? { slot == .reference ? reference : candidateMemory }
 
+    func memoryReport() -> String? {
+        guard let reference, let candidateMemory else { return nil }
+        return reference.comparisonReport(against: candidateMemory)
+    }
+
+    func openMemory(in slot: MemorySlot) {
+        openingSlot = slot
+        isOpeningMemory = true
+    }
+
     func importMemory(_ url: URL, slot: MemorySlot) {
-        guard busy == nil else { return }
-        busy = "Reading local memory export…"
-        error = nil
-        let other = memory(slot == .reference ? .candidate : .reference)
         Task {
-            defer { busy = nil }
-            do {
-                let (record, diff) = try await Task.detached(priority: .userInitiated) {
-                    let imported = try MemoryFile.open(url)
-                    return (imported, other.map { imported.compare(to: $0) })
-                }.value
-                switch slot {
-                case .reference: reference = record
-                case .candidate: candidateMemory = record
-                }
-                difference = diff
-            } catch { self.error = error.localizedDescription }
+            do { setMemory(try await Task.detached(priority: .userInitiated) { try MemoryFile.open(url) }.value, slot: slot) }
+            catch { fail("Couldn’t open this file", error) }
         }
     }
 
-    func clearMemory(_ slot: MemorySlot) {
-        guard busy == nil else { return }
+    func setMemory(_ file: MemoryFile?, slot: MemorySlot) {
         switch slot {
-        case .reference: reference = nil
-        case .candidate: candidateMemory = nil
+        case .reference: reference = file
+        case .candidate: candidateMemory = file
         }
-        difference = nil
+        updateDifference()
     }
 
-    private func run(_ label: String, operation: @escaping (UpdaterCheckout) async throws -> Void) {
+    private func updateDifference() {
+        difference = reference.flatMap { reference in candidateMemory.map(reference.compare) }
+    }
+
+    // MARK: - Running commands
+
+    /// False only while firmware is being written.
+    var canClose: Bool { activity?.canCancel ?? true }
+    var needsShutdown: Bool { activity != nil || session.state != .disconnected }
+
+    func cancel() {
+        if activity?.canCancel == true { task?.cancel() }
+    }
+
+    /// Stops what can be stopped and leaves the PM5 idle before the app quits.
+    func shutDown() async {
+        cancel()
+        await task?.value
+        await session.disconnect()
+    }
+
+    func dismissOutcome() { outcome = nil }
+
+    func fail(_ title: String, _ error: Error) {
+        outcome = Outcome(kind: .failure, title: title, detail: error.localizedDescription)
+    }
+
+    private func run(_ title: String, failure: String, canCancel: Bool = true, usesUSB: Bool = false,
+                     update: UpdateProgress? = nil, _ work: @escaping (UpdaterCheckout) async throws -> Outcome?) {
         guard canUseUpdater, let checkout else { return }
-        busy = label
-        error = nil
-        notice = nil
-        Task {
-            defer { busy = nil }
-            do { try await operation(checkout) }
-            catch { self.error = error.localizedDescription }
+        outcome = nil
+        activity = Activity(title: title, canCancel: canCancel, update: update)
+        task = Task {
+            var result: Outcome?
+            do {
+                // The updater needs the port the Tags page may be holding.
+                if usesUSB { await session.disconnect() }
+                result = try await work(checkout)
+            } catch DesktopError.cancelled {
+                result = Outcome(kind: .cancelled, title: "Cancelled", detail: "Nothing was written to a PM5.")
+            } catch {
+                result = Outcome(kind: .failure, title: failure, detail: error.localizedDescription)
+            }
+            result?.log = activity?.log ?? []
+            outcome = result
+            activity = nil
+            task = nil
         }
+    }
+
+    private var output: UpdaterOutput {
+        { [weak self] lines in
+            // The main queue keeps lines in order.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.record(lines) } }
+        }
+    }
+
+    private func record(_ lines: [String]) {
+        guard var current = activity else { return }
+        for line in lines {
+            current.update?.read(line)
+            // A progress meter replaces its previous reading instead of filling the log.
+            if line.contains("%"), let last = current.log.last, last.contains("%"),
+               line.prefix(while: { !$0.isNumber }) == last.prefix(while: { !$0.isNumber }) {
+                current.log[current.log.count - 1] = line
+            } else {
+                current.log.append(line)
+            }
+        }
+        current.log.removeFirst(max(0, current.log.count - Self.maximumLogLines))
+        activity = current
     }
 }

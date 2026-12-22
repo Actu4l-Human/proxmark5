@@ -46,6 +46,13 @@ import Observation
         stopRequested = false
     }
 
+    var liveBaselineSnapshot: [PM5AntennaTuning.Mode: UInt32] { liveBaselines }
+
+    func restore(sweep: PM5AntennaSweep?, live: [PM5AntennaTuning.Mode: UInt32]) {
+        sweepBaseline = sweep
+        liveBaselines = live
+    }
+
     func captureSweepBaseline() { sweepBaseline = sweep }
     func clearSweepBaseline() { sweepBaseline = nil }
 

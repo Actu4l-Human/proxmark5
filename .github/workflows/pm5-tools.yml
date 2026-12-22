@@ -4,13 +4,20 @@ on:
     paths:
       - 'PM5-Updates/**'
       - 'PM5-Client/**'
+      - 'PM5-Desktop/**'
+      - 'PM5-Companion/Proxmark5/Sources/Core/**'
+      - 'PM5-Companion/version.json'
       - '.github/workflows/pm5-tools.yml'
       - '!**/*.md'
   workflow_dispatch:
 
 jobs:
   validate:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,3 +26,12 @@ jobs:
         run: python3 -m unittest discover -s PM5-Updates/tests -v
       - name: Test desktop launcher
         run: python3 -m unittest discover -s PM5-Client/tests -v
+
+  desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test desktop app
+        run: swift test --package-path PM5-Desktop

@@ -197,10 +197,14 @@ def fetch(reviewed=False):
         directory = source(target)
         url = f'https://github.com/{repo}.git'
         if not directory.exists():
-            # A full clone keeps the tags git describe needs for a 9-digit OS label.
-            run('git', 'clone', '--branch', 'master', '--single-branch', url, directory)
+            # A full clone keeps the tags git describe needs for a 9-digit OS label. It gets its
+            # final name last, so an interrupted download never looks like a checkout.
+            partial = directory.with_name(f'{target}.partial')
+            shutil.rmtree(partial, ignore_errors=True)
+            run('git', 'clone', '--progress', '--branch', 'master', '--single-branch', url, partial)
             if reviewed:
-                run('git', 'checkout', '-B', 'master', commit, cwd=directory)
+                run('git', 'checkout', '-B', 'master', commit, cwd=partial)
+            partial.rename(directory)
         else:
             origin = run('git', 'remote', 'get-url', 'origin', cwd=directory, capture=True)
             if origin != url:
@@ -286,7 +290,7 @@ def drift(as_json=False, remote=False, rehash=False, record=False):
     report = {}
     for target, repo in REPOS.items():
         if not (source(target) / '.git').exists():
-            continue
+            raise ValueError(f'{target} sources are missing. Run ./update.py fetch first.')
         info = report[target] = checkout_drift(target, manifest[target])
         if remote:
             info['upstream_master'] = run('git', 'ls-remote', '--exit-code', f'https://github.com/{repo}.git',
@@ -639,7 +643,7 @@ def usb_port(value):
     if value == 'auto':
         return value
     if not value.startswith(('/dev/cu.usbmodem', '/dev/tty.usbmodem', '/dev/ttyACM')):
-        raise argparse.ArgumentTypeError('Use the PM5 USB port, e.g. /dev/cu.usbmodemXXXX.')
+        raise argparse.ArgumentTypeError('Use the PM5 USB port, e.g. /dev/cu.usbmodemXXXX or /dev/ttyACM0.')
     return value
 
 
@@ -661,15 +665,32 @@ def macos_ports(tree):
     return sorted(ports)
 
 
+def linux_ports(sysfs=Path('/sys/class/tty')):
+    ports = []
+    for tty in sorted(sysfs.glob('ttyACM*')):
+        try:
+            # The tty's device link points to the interface, one level below the USB IDs.
+            usb = (tty / 'device').resolve(strict=True).parent
+            identity = (int((usb / 'idVendor').read_text().strip(), 16),
+                        int((usb / 'idProduct').read_text().strip(), 16))
+        except (OSError, ValueError):
+            continue
+        if identity in PROXMARK_USB_IDS:
+            ports.append(f'/dev/{tty.name}')
+    return ports
+
+
 def detect_ports():
-    if sys.platform != 'darwin':
-        raise ValueError('Automatic USB detection currently supports macOS. Specify --port explicitly.')
-    result = subprocess.run(['/usr/sbin/ioreg', '-r', '-c', 'IOUSBHostDevice', '-l', '-a'],
-                            check=True, stdout=subprocess.PIPE)
-    try:
-        return macos_ports(plistlib.loads(result.stdout))
-    except plistlib.InvalidFileException as error:
-        raise ValueError('Could not read USB registry; specify --port explicitly.') from error
+    if sys.platform.startswith('linux'):
+        return linux_ports()
+    if sys.platform == 'darwin':
+        result = subprocess.run(['/usr/sbin/ioreg', '-r', '-c', 'IOUSBHostDevice', '-l', '-a'],
+                                check=True, stdout=subprocess.PIPE)
+        try:
+            return macos_ports(plistlib.loads(result.stdout))
+        except plistlib.InvalidFileException as error:
+            raise ValueError('Could not read USB registry; specify --port explicitly.') from error
+    raise ValueError('Automatic USB detection supports macOS and Linux. Specify --port explicitly.')
 
 
 def resolve_port(port):
@@ -738,7 +759,13 @@ def run_bwm_upgrade(command, *, verify_after_reset):
 
 
 def confirm_flash(yes):
-    if not yes and input('Type FLASH to proceed: ') != 'FLASH':
+    if yes:
+        return
+    try:
+        answer = input('Type FLASH to proceed: ')
+    except EOFError:
+        answer = None
+    if answer != 'FLASH':
         raise ValueError('Cancelled; no firmware written.')
 
 
@@ -749,7 +776,7 @@ def apply(port, yes, dry_run, no_fpga, allow_low_battery):
     bwm = inspect_target('bwm')
     with_bwm = pm5_data['bwm_enabled'] and bwm['state'] == 'ready'
     print(f"PM5 image: {pm5_image}\nSHA-256: {pm5_data['sha256']}")
-    # Never let --flash reopen the original port for a second stage: macOS can renumber it.
+    # Never let --flash reopen the original port for a second stage: a reboot can renumber it.
     os_command = flash_command('flash-pm5', executable, port, pm5_image, no_fpga=True)
     if not no_fpga:
         fpga = source('pm5') / BUNDLED_FPGA
@@ -777,7 +804,7 @@ def apply(port, yes, dry_run, no_fpga, allow_low_battery):
     try:
         ports = detect_ports()
     except ValueError as error:
-        raise ValueError('apply requires macOS USB detection after reboot. Use the individual flash commands instead.') from error
+        raise ValueError('apply requires automatic USB detection after reboot on macOS or Linux. Use the individual flash commands instead.') from error
     # IORegistry prefers the callout name even when the user selected its dial-in alias.
     callout = port.replace('/dev/tty.', '/dev/cu.', 1)
     if len(ports) != 1 or ports[0] not in (port, callout):
@@ -804,6 +831,12 @@ def apply(port, yes, dry_run, no_fpga, allow_low_battery):
     run_bwm_upgrade(flash_command('flash-bwm', executable, port, image), verify_after_reset=True)
     port, status = wait_for_device(expected_bwm=bwm['image_version'])
     verify(port, status)
+
+
+def describe_error(error):
+    if isinstance(error, KeyError):
+        return f'A saved record is missing the field {error}. Run ./update.py status, then prepare the image again.'
+    return str(error)
 
 
 def main():
@@ -836,10 +869,10 @@ def main():
     status = commands.add_parser('status', help='Report how ready each firmware image is; no hardware access')
     status.add_argument('--json', action='store_true', help='Print the report as JSON')
     commands.add_parser('doctor', help='Check required tools without installing anything')
-    commands.add_parser('ports', help='List detected Proxmark USB serial ports (macOS)')
+    commands.add_parser('ports', help='List detected Proxmark USB serial ports (macOS and Linux)')
     for name in ('flash-pm5', 'flash-bootrom', 'flash-bwm', 'apply', 'verify', 'device'):
         command = commands.add_parser(name)
-        command.add_argument('--port', type=usb_port, help='USB serial port (default: auto-detect on macOS)')
+        command.add_argument('--port', type=usb_port, help='USB serial port (default: auto-detect on macOS and Linux)')
         if name.startswith('flash-') or name == 'apply':
             command.add_argument('--yes', action='store_true', help='Apply the prepared firmware without a prompt')
             command.add_argument('--dry-run', action='store_true',
@@ -935,6 +968,9 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError, KeyError, EOFError) as error:
-        print(f'Error: {error}', file=sys.stderr)
+    except (ValueError, OSError, subprocess.CalledProcessError, KeyError) as error:
+        print(f'Error: {describe_error(error)}', file=sys.stderr)
         sys.exit(1)
+    except KeyboardInterrupt:
+        print('Interrupted.', file=sys.stderr)
+        sys.exit(130)

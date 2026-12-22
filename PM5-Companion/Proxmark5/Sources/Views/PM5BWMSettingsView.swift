@@ -90,8 +90,7 @@ struct PM5BWMSettingsView: View {
                 .buttonStyle(.bordered)
                 .disabled(controlsDisabled)
                 if !settings.persisted {
-                    Text("The module did not store this setting; it resets at the next boot.")
-                        .font(.caption).foregroundStyle(.orange)
+                    PM5WarningText("The module did not store this setting; it resets at the next boot.")
                 }
             }
 
@@ -111,8 +110,7 @@ struct PM5BWMSettingsView: View {
                 Text("Bluetooth pairing: \(security.bondingRequired.map { $0 ? "required" : "not required" } ?? "unknown")")
                     .font(.subheadline.weight(.semibold))
                 if security.bondingRequired == true, security.usesFactoryPasskey {
-                    Text("The factory passkey 123456 is in use. Set your own.")
-                        .font(.caption).foregroundStyle(.orange)
+                    PM5WarningText("The factory passkey 123456 is in use. Set your own.")
                 }
                 SecureField("New 6-digit passkey", text: $passkey)
                     .keyboardType(.numberPad)

@@ -210,6 +210,49 @@ final class SessionStatusUITests: XCTestCase {
         XCTAssertEqual(idle.label, "Idle power-off: 5 min")
     }
 
+    func testManualEmulationRequiresConsentToReplaceMemoryAndCanBeStopped() {
+        let app = launchSession()
+        connect(app)
+        app.tabBars.buttons["Advanced"].tap()
+        let start = app.buttons["emulation.manual"]
+        reveal(start, in: app)
+        XCTAssertFalse(start.isEnabled)
+        let consent = app.switches["emulation.authorized"].firstMatch
+        reveal(consent, in: app)
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(start.isEnabled)
+        tapContent(start, in: app)
+        let confirm = app.buttons["Clear memory and start"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        screenshot(app, name: "Manual emulation memory warning")
+        // A popover presents a dismiss region instead of a Cancel button.
+        let dismiss = app.otherElements["PopoverDismissRegion"]
+        if dismiss.exists {
+            dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.15)).tap()
+        } else {
+            app.buttons["Cancel"].tap()
+        }
+        XCTAssertFalse(confirm.exists)
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        tapContent(start, in: app)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let stop = app.buttons["session.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        stop.tap()
+        XCTAssertTrue(app.staticTexts["Ready for RF"].waitForExistence(timeout: 5))
+    }
+
+    func testLocalAndSharedDiagnosticsDiscloseRedaction() {
+        let app = launchSession()
+        let caption = app.staticTexts["diagnostics.privacy"]
+        reveal(caption, in: app)
+        XCTAssertTrue(caption.label.localizedCaseInsensitiveContains("local"))
+        XCTAssertTrue(caption.label.localizedCaseInsensitiveContains("shared"))
+        XCTAssertTrue(caption.label.localizedCaseInsensitiveContains("redact"))
+        screenshot(app, name: "Local and shared diagnostics")
+    }
+
     func testStopWorksAfterScrollingEveryTab() {
         let app = launchSession()
         // The persistent shortcut must take the user to the real connection screen.

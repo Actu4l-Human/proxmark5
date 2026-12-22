@@ -73,16 +73,35 @@ struct PM5InventorySession: Identifiable, Equatable, Codable, Sendable {
     // Export only typed protocol/UID/timestamp/count fields, not labels, raw
     // selection data, or endpoints. A hex prefix preserves leading zeros and
     // prevents spreadsheet formula interpretation of the UID cell.
+    private static let csvHeader = "family,uid_hex,first_seen_utc,last_seen_utc,reads,presentations\r\n"
+
     func csv() -> Data {
+        var csv = Self.csvHeader
+        appendRows(to: &csv, prefix: "", formatter: ISO8601DateFormatter())
+        return Data(csv.utf8)
+    }
+
+    static func csv(sessions: [PM5InventorySession]) -> Data {
         let formatter = ISO8601DateFormatter()
-        var csv = "family,uid_hex,first_seen_utc,last_seen_utc,reads,presentations\r\n"
+        var csv = "session_started_utc," + csvHeader
+        for session in sessions {
+            let startedAt = formatter.string(from: session.startedAt)
+            if session.observations.isEmpty {
+                csv += "\(startedAt),,,,,0,0\r\n"
+            } else {
+                session.appendRows(to: &csv, prefix: startedAt + ",", formatter: formatter)
+            }
+        }
+        return Data(csv.utf8)
+    }
+
+    private func appendRows(to csv: inout String, prefix: String, formatter: ISO8601DateFormatter) {
         for row in observations {
             let first = formatter.string(from: row.firstSeen)
             let last = formatter.string(from: row.lastSeen)
-            csv += "\(row.id.family.rawValue),0x\(row.id.uid),\(first),\(last),"
+            csv += "\(prefix)\(row.id.family.rawValue),0x\(row.id.uid),\(first),\(last),"
                 + "\(row.readCount),\(row.presentationCount)\r\n"
         }
-        return Data(csv.utf8)
     }
 }
 

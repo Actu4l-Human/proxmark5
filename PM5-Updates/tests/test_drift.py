@@ -106,6 +106,11 @@ class DriftTests(unittest.TestCase):
                     self.updater.main()
         return stdout.getvalue()
 
+    def test_drift_refuses_unfetched_sources(self):
+        for flags in ((), ('--json',), ('--remote',)):
+            with self.subTest(flags=flags):
+                self.cli('drift', *flags, error=r'^pm5 sources are missing\. Run \./update\.py fetch first\.$')
+
     def assert_manifest_hashes(self, manifest, files):
         self.assertEqual(
             {entry['path']: (entry['sha256'], entry['size_bytes']) for entry in manifest['pm5']['sources']},
@@ -196,6 +201,20 @@ class DriftTests(unittest.TestCase):
         self.assertEqual(self.git(self.checkout, 'branch', '--show-current'), 'master')
         self.cli('fetch')
         self.assertEqual(self.git(self.checkout, 'rev-parse', 'HEAD'), self.head)
+
+    def test_interrupted_first_fetch_does_not_block_the_next_one(self):
+        run = self.updater.run
+
+        def interrupted(*args, **kwargs):
+            if args[:2] == ('git', 'checkout'):
+                raise KeyboardInterrupt
+            return run(*args, **kwargs)
+
+        with patch.object(self.updater, 'run', interrupted), self.assertRaises(KeyboardInterrupt):
+            self.cli('fetch', '--reviewed')
+        self.assertFalse(self.checkout.exists())
+        self.cli('fetch', '--reviewed')
+        self.assertEqual(self.git(self.checkout, 'rev-parse', 'HEAD'), self.reviewed)
 
 
 if __name__ == '__main__':

@@ -56,6 +56,7 @@ actor PM5VaultStorage {
 
     nonisolated let recoveryJournal: PM5RecoveryJournal
     nonisolated let inventoryLocation: @Sendable () throws -> URL
+    nonisolated let tuningLocation: @Sendable () throws -> URL
     private let tagStore: SavedTagStore
     private let dumpStore: PM5ArchiveStore
     private var tags: [SavedTag] = []
@@ -76,6 +77,9 @@ actor PM5VaultStorage {
         self.recoveryWriter = writer
         inventoryLocation = {
             try dumpLocation().deletingLastPathComponent().appendingPathComponent("pm5-inventory.json")
+        }
+        tuningLocation = {
+            try dumpLocation().deletingLastPathComponent().appendingPathComponent("pm5-tuning-baselines.json")
         }
         recoveryJournal = PM5RecoveryJournal(location: {
             try dumpLocation().deletingLastPathComponent().appendingPathComponent("pm5-recovery.json")
@@ -445,7 +449,7 @@ actor PM5VaultStorage {
         // Never pass the trailer to the ELF parser or count it in the displayed digest.
         let marker = Data("PM5-BWM-OS-v1\0".utf8)
         let elf = bytes.dropLast(marker.count + SHA256.Digest.byteCount)
-        let invalid = PM5FeatureError.invalidResponse("Choose the BWM-enabled fullimage.elf from ./update.py export-os.")
+        let invalid = PM5FeatureError.invalidResponse("Choose the wireless PM5 OS file from PM5 Desktop or ./update.py export-os.")
         guard bytes.dropFirst(elf.count).starts(with: marker) else { throw invalid }
         let digest = SHA256.hash(data: elf)
         guard bytes.suffix(SHA256.Digest.byteCount).elementsEqual(digest) else { throw invalid }

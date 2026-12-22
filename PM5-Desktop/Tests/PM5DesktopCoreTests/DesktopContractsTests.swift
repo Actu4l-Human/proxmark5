@@ -35,32 +35,34 @@ final class DesktopContractsTests: XCTestCase {
         let device = try DesktopFixtures.device()
         let preview = try DesktopFixtures.preview()
         let port = device.port
-        XCTAssertNotNil(USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: preview))
         let second = try XCTUnwrap(USBPort(rawValue: "/dev/cu.usbmodemFixture02"))
-        XCTAssertNil(USBApplyPlan.make(port: port, discovered: [port, second], device: device, status: status, preview: preview))
-        XCTAssertNil(USBApplyPlan.make(port: second, discovered: [second], device: device, status: status, preview: preview))
-        XCTAssertNil(USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: "Dry run: fake"))
+        XCTAssertThrowsError(try USBApplyPlan.make(port: port, discovered: [port, second], device: device, status: status, preview: preview))
+        XCTAssertThrowsError(try USBApplyPlan.make(port: second, discovered: [second], device: device, status: status, preview: preview))
+        XCTAssertThrowsError(try USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: "Dry run: fake"))
 
-        let plan = try XCTUnwrap(USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: preview))
+        let plan = try USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: preview)
+        XCTAssertEqual(plan.fpgaUsercode, "00001234")
         XCTAssertNil(plan.confirm(acknowledgedExclusiveAccess: false))
         let operation = try XCTUnwrap(plan.confirm(acknowledgedExclusiveAccess: true))
         XCTAssertEqual(operation.arguments, ["apply", "--port", port.rawValue])
         XCTAssertEqual(operation.standardInput, Data("FLASH\n".utf8))
         XCTAssertEqual(UpdaterCommand.preview(port).arguments, ["apply", "--port", port.rawValue, "--dry-run"])
-        let revalidated = USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: preview + "\nchanged")
+        let revalidated = try USBApplyPlan.make(port: port, discovered: [port], device: device, status: status, preview: preview + "\nchanged")
         XCTAssertNotEqual(plan, revalidated)
     }
 
     func testApplyRequiresAdequateGaugeAndAResponsiveModuleWhenBWMCanBeWritten() throws {
         let status = try DesktopFixtures.status()
-        let device = try DesktopFixtures.device()
-        let preview = try DesktopFixtures.preview()
         let record = String(decoding: try DesktopFixtures.data("device", "json"), as: UTF8.self)
-        for edited in [record.replacingOccurrences(of: "\"charge_percent\": 87", with: "\"charge_percent\": 49"),
-                       record.replacingOccurrences(of: "\"gauge_ok\": true", with: "\"gauge_ok\": false"),
-                       record.replacingOccurrences(of: "\"bwm_version\": \"V9\"", with: "\"bwm_version\": null")] {
+        for (field, value, reason) in [("\"charge_percent\": 87", "\"charge_percent\": 49", "49%"),
+                                       ("\"gauge_ok\": true", "\"gauge_ok\": false", "battery level can’t be read"),
+                                       ("\"bwm_version\": \"V9\"", "\"bwm_version\": null", "isn’t answering")] {
+            let edited = record.replacingOccurrences(of: field, with: value)
             let changed = try JSONDecoder().decode(DeviceSnapshot.self, from: Data(edited.utf8))
-            XCTAssertNil(USBApplyPlan.make(port: device.port, discovered: [device.port], device: changed, status: status, preview: preview))
+            let blocker = try XCTUnwrap(USBApplyPlan.blocker(device: changed, status: status), value)
+            XCTAssertTrue(blocker.contains(reason), blocker)
+            XCTAssertThrowsError(try USBApplyPlan.make(port: changed.port, discovered: [changed.port], device: changed,
+                                                       status: status, preview: DesktopFixtures.preview()))
         }
     }
 
@@ -70,7 +72,7 @@ final class DesktopContractsTests: XCTestCase {
         let device = try JSONDecoder().decode(DeviceSnapshot.self, from: Data(modified.utf8))
         let report = device.redactedReport
         XCTAssertTrue(report.contains("Battery charge: 87%"))
-        XCTAssertTrue(report.contains("OS revision: c1dc5df9e"))
+        XCTAssertTrue(report.contains("OS revision: c966a5475"))
         XCTAssertFalse(report.contains("usbmodem"))
         XCTAssertFalse(report.contains("private-device"))
         XCTAssertFalse(report.contains("private serial"))

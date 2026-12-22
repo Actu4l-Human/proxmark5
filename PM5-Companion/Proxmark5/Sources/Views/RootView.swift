@@ -431,7 +431,7 @@ struct PM5DeviceView: View {
             PM5Card(title: "Device telemetry") {
                 if let recoveryError = model.recoveryError {
                     Text("Device recovery state unavailable").font(.headline)
-                    Text(recoveryError).font(.caption).foregroundStyle(.orange)
+                    PM5WarningText(recoveryError)
                     // The sheet stays mounted on the page so a successful
                     // recovery (which nils this error) cannot tear it down
                     // before the outcome text is shown.
@@ -518,8 +518,9 @@ struct PM5DeviceView: View {
                 } label: {
                     Label("Share redacted diagnostics", systemImage: "square.and.arrow.up")
                 }
-                Text("Shared logs automatically mask UIDs, BLE addresses and private IP addresses; the local log view remains complete.")
+                Text("Local and shared logs redact common identifiers and credentials. Review diagnostics before sharing.")
                     .font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("diagnostics.privacy")
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(model.logs.enumerated()), id: \.offset) { _, text in
@@ -593,7 +594,7 @@ struct PM5FirmwareUpdateView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.canUpdateFirmware)
                 if let blocker = model.firmwareUpdateBlocker {
-                    Text(blocker).font(.caption).foregroundStyle(.orange)
+                    PM5WarningText(blocker)
                 }
             }
             Text(state.message).font(.caption).foregroundStyle(.secondary)
@@ -619,6 +620,7 @@ struct PM5FirmwareUpdateView: View {
 @MainActor
 struct PM5ScanView: View {
     @ObservedObject var model: PM5ViewModel
+    @State private var format: PM5LFFormat = .em410x
     private var available: Bool { model.canUseRF && !model.isBusy }
 
     var body: some View {
@@ -660,19 +662,27 @@ struct PM5ScanView: View {
                 }
             }
             PM5Card(title: "Low frequency · 125 kHz") {
-                Text("EM410x continuous monitor; press Stop when finished. Other LF formats need separate decoders.")
+                Picker("LF format", selection: $format) {
+                    ForEach(PM5LFFormat.allCases, id: \.self) { choice in
+                        Text(choice.name).tag(choice)
+                    }
+                }
+                .disabled(model.isBusy)
+                Text("Continuous monitor; press Stop when finished. T55xx and other formats are not decoded.")
                     .font(.caption).foregroundStyle(.secondary)
                 if model.radioMode == .lfWatch {
                     Button(role: .destructive) { model.stopLongOperation() } label: {
                         Label("Stop LF monitoring", systemImage: "stop.fill")
                     }.buttonStyle(.borderedProminent)
                 } else {
-                    Button { model.startLFWatch() } label: {
-                        Label("Watch for EM410x tags", systemImage: "dot.radiowaves.left.and.right")
+                    Button { model.startLFWatch(format) } label: {
+                        Label("Watch for \(format.name) tags", systemImage: "dot.radiowaves.left.and.right")
                     }.buttonStyle(.bordered).disabled(!available)
                 }
-                if let uid = model.lastLFID {
-                    Text(uid).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
+                if let tag = model.lastLFTag {
+                    Text(tag.format.label).font(.caption).foregroundStyle(.secondary)
+                    Text(tag.id).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
+                    if let detail = tag.detail { Text(detail).font(.subheadline) }
                     Button("Save LF ID to vault") { model.saveLastLF() }
                         .disabled(model.isVaultBusy || model.tagVaultError != nil)
                 }

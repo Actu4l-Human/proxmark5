@@ -71,13 +71,12 @@ private struct PM5DeviceReportView: View {
                     case .matches(let version):
                         Text("Capabilities v\(version) match this session.")
                         if !health.completed {
-                            Text("The firmware or battery read did not finish.").foregroundStyle(.orange)
+                            PM5WarningText("The firmware or battery read did not finish.")
                         }
                     case .changed:
-                        Text("Capabilities changed. Reconnect before device operations.").foregroundStyle(.orange)
+                        PM5WarningText("Capabilities changed. Reconnect before device operations.")
                     case .unavailable:
-                        Text("Capabilities could not be validated. Reconnect before device operations.")
-                            .foregroundStyle(.orange)
+                        PM5WarningText("Capabilities could not be validated. Reconnect before device operations.")
                     }
                     Text(health.finishedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                         .accessibilityLabel("Time since last check")
@@ -208,7 +207,7 @@ private struct PM5DashboardBatteryView: View {
                     Text("Capacity health unavailable.").font(.caption).foregroundStyle(.secondary)
                 }
                 if battery.chargerFault != 0 {
-                    Text("The charger reports a fault.").font(.caption).foregroundStyle(.orange)
+                    PM5WarningText("The charger reports a fault.")
                 }
                 if let minutes = PM5BatteryAnalytics.remainingMinutes(battery) {
                     let duration: Duration = .seconds(minutes * 60)

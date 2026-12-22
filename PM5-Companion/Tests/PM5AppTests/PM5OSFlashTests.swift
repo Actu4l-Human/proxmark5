@@ -12,6 +12,24 @@ final class PM5OSFlashTests: XCTestCase {
     private static let host = "192.168.1.20"
     private static let port = "18991" // Verify the bootloader reconnect preserves a non-default port.
 
+    func testPastedDigestBlocksInstallAndRetryOnlyWhenItDoesNotMatch() async throws {
+        let (model, _, _) = try await connected()
+        let digest = try XCTUnwrap(model.osFlash.imageSHA256)
+        let reason = "The pasted SHA-256 does not match this image."
+        for value in [String(repeating: "0", count: 64), "bad", String(repeating: "z", count: 64)] {
+            model.osFlash.expectedSHA256 = value
+            XCTAssertEqual(model.osFlashBlocker, reason)
+            XCTAssertEqual(model.osFlashRetryBlocker, reason)
+        }
+        model.osFlash.expectedSHA256 = digest.prefix(32).uppercased() + " \n " + digest.suffix(32).lowercased()
+        XCTAssertEqual(model.osFlash.digestMatches, true)
+        XCTAssertNil(model.osFlashBlocker)
+        XCTAssertNotEqual(model.osFlashRetryBlocker, reason)
+        model.osFlash.expectedSHA256 = " \n "
+        XCTAssertNil(model.osFlash.digestMatches)
+        XCTAssertNil(model.osFlashBlocker)
+    }
+
     func testSuccessfulFlashRequiresMatchingOSAndEndpointOnReconnect() async throws {
         let (model, wifi, journal) = try await connected()
         XCTAssertNil(model.osFlashBlocker)

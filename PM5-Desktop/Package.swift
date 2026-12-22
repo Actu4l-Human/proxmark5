@@ -6,8 +6,10 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.executable(name: "PM5Desktop", targets: ["PM5Desktop"])],
     targets: [
-        .target(name: "PM5DesktopCore", resources: [.copy("Fixtures")]),
-        .executableTarget(name: "PM5Desktop", dependencies: ["PM5DesktopCore"]),
-        .testTarget(name: "PM5DesktopCoreTests", dependencies: ["PM5DesktopCore"])
+        // A link to PM5-Companion/Proxmark5/Sources/Core, so both apps speak to the PM5 with the same code.
+        .target(name: "PM5Wire"),
+        .target(name: "PM5DesktopCore", dependencies: ["PM5Wire"], resources: [.copy("Fixtures")]),
+        .executableTarget(name: "PM5Desktop", dependencies: ["PM5DesktopCore", "PM5Wire"]),
+        .testTarget(name: "PM5DesktopCoreTests", dependencies: ["PM5DesktopCore", "PM5Desktop", "PM5Wire"])
     ]
 )

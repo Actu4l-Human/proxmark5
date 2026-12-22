@@ -14,7 +14,7 @@ cd PM5-Client
 ./pm5
 ```
 
-On macOS, the launcher auto-detects a single connected Proxmark USB serial port.
+On macOS and Linux, the launcher auto-detects a single Proxmark USB serial port.
 It stops if there are zero or multiple matches. Close other clients and the
 Companion connection before opening a session.
 
@@ -28,9 +28,10 @@ Companion connection before opening a session.
 ```
 
 Use the actual device port for `--port`; it can change after reconnecting.
-Automatic port detection currently supports macOS. Other operating systems
-require an explicit USB port. Offline mode omits the port entirely and never
-calls port detection. Type `quit` in the interactive client to exit.
+On Linux, `./pm5 --ports` checks USB IDs in sysfs for `ttyACM*` interfaces;
+for example, `./pm5 --port /dev/ttyACM0` selects that port explicitly.
+Other systems require an explicit USB port. Offline mode omits the port entirely
+and never calls port detection. Type `quit` in the interactive client to exit.
 
 Normal client preferences, logs, history and default save paths use the native
 client's `~/.proxmark3` configuration. This folder is the session working

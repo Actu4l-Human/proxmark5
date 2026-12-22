@@ -2,7 +2,7 @@ import Foundation
 
 public enum PM5TagRecognition {
     public enum ProtocolHint: Equatable, Sendable {
-        case unclassified, type2Candidate, isoDEPAdvertised, iso15693
+        case unclassified, type2Candidate, classicCandidate, isoDEPAdvertised, iso15693
     }
 
     /// The firmware normally includes a full selection struct even when there
@@ -26,6 +26,7 @@ public enum PM5TagRecognition {
     static func protocolHint(for sample: PM5InventorySample) -> ProtocolHint {
         if sample.key.family == .nfcV { return .iso15693 }
         guard let sak = UInt8(sample.sak, radix: 16), sak & 0x04 == 0 else { return .unclassified }
+        if PM5MifareClassic.Size(sak: sak) != nil { return .classicCandidate }
         if sak & 0x20 != 0 { return .isoDEPAdvertised }
         if sak == 0, sample.key.uid.count == 14, sample.atqa == "4400" {
             return .type2Candidate

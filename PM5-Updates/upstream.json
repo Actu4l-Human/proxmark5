@@ -7,7 +7,7 @@
   "pm5": {
     "repository": "RfidResearchGroup/proxmark3",
     "commit": "c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9",
-    "scope": "Source review of the PM5 Companion and updater boundary: NG/OLD/MIX frames, capabilities v13, ISO 15693 inventory, BWM Wi-Fi/OTA/info/power commands, OS vectors, bootrom flash protocol, client flash flags and FPGA usercode. No device captures.",
+    "scope": "Source review of the PM5 Companion and updater boundary: NG/OLD/MIX frames, capabilities v13, ISO 15693 inventory, BWM Wi-Fi/OTA/info/power commands, OS vectors, bootrom flash protocol, client flash flags and FPGA usercode. No device captures. ISO 14443-A reader and simulate, MIFARE Ultralight and Classic sector read, emulator memory, LF watch commands.",
     "sources": [
       {
         "path": "include/pm3_cmd.h",
@@ -103,6 +103,41 @@
         "path": "doc/md/PM5_Start_Here/PM5-BWM-USAGE.md",
         "sha256": "0b701d0943bb54a7ae283380783349052efff7574051d62449070c80ba764641",
         "size_bytes": 22105
+      },
+      {
+        "path": "include/mifare.h",
+        "sha256": "515f719551e47440ee7a1366ab30a6417341e5c8497278938d851cc213e16209",
+        "size_bytes": 6842
+      },
+      {
+        "path": "include/protocols.h",
+        "sha256": "5536d73c1a0a4427cc778af4e7cc1c656acdbc94491d50806beb20c441c17057",
+        "size_bytes": 61358
+      },
+      {
+        "path": "armsrc/iso14443a.c",
+        "sha256": "a23bc9f5d3d85adb8a2f7cf1461e553373e6873a55932b6426f69da63faa314e",
+        "size_bytes": 262718
+      },
+      {
+        "path": "armsrc/mifarecmd.c",
+        "sha256": "944b794570bf63b9d315ba59e4b1db9fa8bdf4b36c1f06e54c8c83d399a78be5",
+        "size_bytes": 146110
+      },
+      {
+        "path": "armsrc/mifareutil.c",
+        "sha256": "0e7efb361c2a9770292700867877c75f7a18543a3e780db6ee1c34308bc5822a",
+        "size_bytes": 39962
+      },
+      {
+        "path": "armsrc/lfops.c",
+        "sha256": "67d1ab21f387bef53385176a65c0e59edb28851bb3f27792a1a70e6233797924",
+        "size_bytes": 123014
+      },
+      {
+        "path": "client/src/cmdhfmfu.c",
+        "sha256": "feae85c4d72aefdbcd53ea7bcf11d41c5591395bce7b63fc6bee5690393cd702",
+        "size_bytes": 375494
       }
     ]
   },

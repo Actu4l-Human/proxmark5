@@ -46,6 +46,9 @@ public struct PM5Capabilities: Equatable {
     }
 
     public static func reviews(label: String) -> Bool { matches(label, revisions: reviewedRevisions) }
+    public static func allowsWirelessFlash(bootrom label: String) -> Bool {
+        matches(label, revisions: wirelessFlashBootromRevisions)
+    }
 
     public let version: UInt8
     public let baudrate: UInt32
@@ -80,11 +83,13 @@ public struct PM5Capabilities: Equatable {
 
     public func supports(_ command: UInt16) -> Bool {
         switch command {
-        case PM5TypeA.reader, PM5Command.hf14aSimulate, PM5Command.hf14aSniff:
+        case PM5TypeA.reader, PM5Command.hf14aSimulate, PM5Command.hf14aSniff, PM5MifareClassic.readSector,
+             PM5EmulatorImage.memset, PM5EmulatorImage.memget:
             // HF-A sniff lives inside WITH_ISO14443a, not WITH_HFSNIFF.
             return flags & (1 << 14) != 0
         case PM5Command.hf15Command: return flags & (1 << 16) != 0
-        case PM5Command.lfEM410xWatch: return flags & (1 << 7) != 0
+        case PM5Command.lfEM410xWatch, PM5LFFormat.hid.command, PM5LFFormat.awid.command, PM5LFFormat.ioProx.command:
+            return flags & (1 << 7) != 0
         case PM5AntennaSweep.command, PM5AntennaTuning.Mode.lfCommand:
             return isPM5 && flags & (1 << 7) != 0 // compiled_with_lf, byte 9 bit 7
         case PM5AntennaTuning.Mode.hfCommand, PM5AntennaRGB.command:

@@ -124,6 +124,16 @@
       path = PM5CommandSession.swift;
       sourceTree = "<group>";
     };
+    33CA3D370F643E7D0259018F /* PM5EmulatorImage.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 8E340B6BDB40EA970B19576D /* PM5EmulatorImage.swift */;
+    };
+    8E340B6BDB40EA970B19576D /* PM5EmulatorImage.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5EmulatorImage.swift;
+      sourceTree = "<group>";
+    };
     15085972DDFF3643498C91DB /* PM5Features.swift in Sources */ = {
       isa = PBXBuildFile;
       fileRef = 1C0620DCAA220EE94CB12315 /* PM5Features.swift */;
@@ -154,6 +164,16 @@
       path = PM5Inventory.swift;
       sourceTree = "<group>";
     };
+    BE724E0B260B9000E6A97104 /* PM5LFWatch.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 1014ADA30F04E085B062CDA5 /* PM5LFWatch.swift */;
+    };
+    1014ADA30F04E085B062CDA5 /* PM5LFWatch.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5LFWatch.swift;
+      sourceTree = "<group>";
+    };
     9A9DE5E2266267622016B760 /* PM5LogRedactor.swift in Sources */ = {
       isa = PBXBuildFile;
       fileRef = ED4ECC73C0B211484C4203EA /* PM5LogRedactor.swift */;
@@ -162,6 +182,26 @@
       isa = PBXFileReference;
       lastKnownFileType = sourcecode.swift;
       path = PM5LogRedactor.swift;
+      sourceTree = "<group>";
+    };
+    89576F318E8A0B378220A6A7 /* PM5MifareClassic.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 75708E90139B6D9E0A0E1BD3 /* PM5MifareClassic.swift */;
+    };
+    75708E90139B6D9E0A0E1BD3 /* PM5MifareClassic.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5MifareClassic.swift;
+      sourceTree = "<group>";
+    };
+    5085AB32981C2331B0AB80DD /* PM5NDEFEncoder.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = C8F830459F9B8A8A8C8DAB6C /* PM5NDEFEncoder.swift */;
+    };
+    C8F830459F9B8A8A8C8DAB6C /* PM5NDEFEncoder.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5NDEFEncoder.swift;
       sourceTree = "<group>";
     };
     DDBD503FA5C7AC2D214C04BB /* PM5NetworkTarget.swift in Sources */ = {
@@ -204,6 +244,16 @@
       path = PM5PowerSettings.swift;
       sourceTree = "<group>";
     };
+    30478B3336A1C3BD6D1A6D20 /* PM5TagIO.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = A83B109A1D4119897793CB14 /* PM5TagIO.swift */;
+    };
+    A83B109A1D4119897793CB14 /* PM5TagIO.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TagIO.swift;
+      sourceTree = "<group>";
+    };
     B44169DBE0671242761B7292 /* PM5TagRecognition.swift in Sources */ = {
       isa = PBXBuildFile;
       fileRef = D3E84C21499063813CF41E88 /* PM5TagRecognition.swift */;
@@ -232,6 +282,16 @@
       isa = PBXFileReference;
       lastKnownFileType = sourcecode.swift;
       path = PM5TransportWrite.swift;
+      sourceTree = "<group>";
+    };
+    1F51CEB0EABFA4C79AEFCCFF /* PM5Type2Layout.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = 3443A8CB715073ADD04A768D /* PM5Type2Layout.swift */;
+    };
+    3443A8CB715073ADD04A768D /* PM5Type2Layout.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5Type2Layout.swift;
       sourceTree = "<group>";
     };
     8248201B022553560C4D0702 /* PM5Wire.swift in Sources */ = {
@@ -402,6 +462,16 @@
       isa = PBXFileReference;
       lastKnownFileType = sourcecode.swift;
       path = PM5TransportFlashLink.swift;
+      sourceTree = "<group>";
+    };
+    3B2D574A969D0F0E1C8158F5 /* PM5TuningBaselineStore.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = E2B2A47A75B377E9261DEEBA /* PM5TuningBaselineStore.swift */;
+    };
+    E2B2A47A75B377E9261DEEBA /* PM5TuningBaselineStore.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5TuningBaselineStore.swift;
       sourceTree = "<group>";
     };
     0AF14574D167E983C5F0E991 /* PM5TuningState.swift in Sources */ = {
@@ -654,6 +724,16 @@
       path = PM5VaultRecoveryView.swift;
       sourceTree = "<group>";
     };
+    79652BE825B5ADF639C845AA /* PM5WarningText.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = C547F0BBC09BE717173B7272 /* PM5WarningText.swift */;
+    };
+    C547F0BBC09BE717173B7272 /* PM5WarningText.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5WarningText.swift;
+      sourceTree = "<group>";
+    };
     A5177A223678AF022A9D90B7 /* PM5WorkspaceViews.swift in Sources */ = {
       isa = PBXBuildFile;
       fileRef = F4FB7840724C4E3CA3250275 /* PM5WorkspaceViews.swift */;
@@ -802,6 +882,16 @@
       isa = PBXFileReference;
       lastKnownFileType = sourcecode.swift;
       path = PM5MemoryInspectorTests.swift;
+      sourceTree = "<group>";
+    };
+    F137189051E6665C59FFD653 /* PM5MifareClassicTests.swift in Sources */ = {
+      isa = PBXBuildFile;
+      fileRef = C94426616994F701B1ED8DA4 /* PM5MifareClassicTests.swift */;
+    };
+    C94426616994F701B1ED8DA4 /* PM5MifareClassicTests.swift */ = {
+      isa = PBXFileReference;
+      lastKnownFileType = sourcecode.swift;
+      path = PM5MifareClassicTests.swift;
       sourceTree = "<group>";
     };
     84DF00FD57C8ECB535F67B5C /* PM5OSFlashTests.swift in Sources */ = {
@@ -1063,17 +1153,23 @@
       66AF1AA338C4AD0AC4958B6A /* PM5BoundedFile.swift in Sources */,
       9989AC73603566F6AE6EE153 /* PM5Capabilities.swift in Sources */,
       BE525370C0275CA2DCA2544C /* PM5CommandSession.swift in Sources */,
+      33CA3D370F643E7D0259018F /* PM5EmulatorImage.swift in Sources */,
       15085972DDFF3643498C91DB /* PM5Features.swift in Sources */,
       3E5403DBD6607B5A157252E7 /* PM5FlashWire.swift in Sources */,
       30F7CF3B90DB3A3EDC18B6B8 /* PM5Inventory.swift in Sources */,
+      BE724E0B260B9000E6A97104 /* PM5LFWatch.swift in Sources */,
       9A9DE5E2266267622016B760 /* PM5LogRedactor.swift in Sources */,
+      89576F318E8A0B378220A6A7 /* PM5MifareClassic.swift in Sources */,
+      5085AB32981C2331B0AB80DD /* PM5NDEFEncoder.swift in Sources */,
       DDBD503FA5C7AC2D214C04BB /* PM5NetworkTarget.swift in Sources */,
       6FA16AD6546E00A0F5EE0745 /* PM5OSFlasher.swift in Sources */,
       EC83AF2200E82A6D97CE481C /* PM5OSImage.swift in Sources */,
       74323F261ED82621B3268C45 /* PM5PowerSettings.swift in Sources */,
+      30478B3336A1C3BD6D1A6D20 /* PM5TagIO.swift in Sources */,
       B44169DBE0671242761B7292 /* PM5TagRecognition.swift in Sources */,
       380F911F3BEE913DD832C249 /* PM5TraceAnalysis.swift in Sources */,
       8A8B6966C169D412D3048E17 /* PM5TransportWrite.swift in Sources */,
+      1F51CEB0EABFA4C79AEFCCFF /* PM5Type2Layout.swift in Sources */,
       8248201B022553560C4D0702 /* PM5Wire.swift in Sources */,
       9732D303111D47976286EC91 /* PM5AppLock.swift in Sources */,
       9B4B5B96A3521BC06554511A /* PM5ArchiveStore.swift in Sources */,
@@ -1091,6 +1187,7 @@
       9B18B3A73A8FEA456B09687F /* PM5SessionStatus.swift in Sources */,
       5FC93014096A0F20552E3C90 /* PM5TraceProcessor.swift in Sources */,
       9AD9597165DDAD5A018F8064 /* PM5TransportFlashLink.swift in Sources */,
+      3B2D574A969D0F0E1C8158F5 /* PM5TuningBaselineStore.swift in Sources */,
       0AF14574D167E983C5F0E991 /* PM5TuningState.swift in Sources */,
       5AFEAAB1B82F0BCDF6DC02FC /* PM5UpdateHistory.swift in Sources */,
       1413514071B1EBB327603288 /* PM5VaultBackup.swift in Sources */,
@@ -1116,6 +1213,7 @@
       7B7333C3E79993AF2A63A23A /* PM5VaultCollection.swift in Sources */,
       5D70B1DE4B035428B5198524 /* PM5VaultEditorView.swift in Sources */,
       300A035992B41657DF4E3B5D /* PM5VaultRecoveryView.swift in Sources */,
+      79652BE825B5ADF639C845AA /* PM5WarningText.swift in Sources */,
       A5177A223678AF022A9D90B7 /* PM5WorkspaceViews.swift in Sources */,
       77C827F214EEA670B79B9B91 /* RootView.swift in Sources */,
       );
@@ -1148,17 +1246,23 @@
       85D77E9942DC43CEA0499064 /* PM5BoundedFile.swift */,
       5F2E129BAA097121A02644CD /* PM5Capabilities.swift */,
       DD88239E183151B1195E1201 /* PM5CommandSession.swift */,
+      8E340B6BDB40EA970B19576D /* PM5EmulatorImage.swift */,
       1C0620DCAA220EE94CB12315 /* PM5Features.swift */,
       7AC225196864D98CE3FD4A66 /* PM5FlashWire.swift */,
       178510E3DF8F63E583A0CCDD /* PM5Inventory.swift */,
+      1014ADA30F04E085B062CDA5 /* PM5LFWatch.swift */,
       ED4ECC73C0B211484C4203EA /* PM5LogRedactor.swift */,
+      75708E90139B6D9E0A0E1BD3 /* PM5MifareClassic.swift */,
+      C8F830459F9B8A8A8C8DAB6C /* PM5NDEFEncoder.swift */,
       F784F8FF93A59A605CA3BAD9 /* PM5NetworkTarget.swift */,
       5755683E2FF5C1C83E1EE658 /* PM5OSFlasher.swift */,
       159EA104D687A52EB43B5A8A /* PM5OSImage.swift */,
       A9FF8DE37514A81367D8A8BB /* PM5PowerSettings.swift */,
+      A83B109A1D4119897793CB14 /* PM5TagIO.swift */,
       D3E84C21499063813CF41E88 /* PM5TagRecognition.swift */,
       D01D842D967957F26C747A2C /* PM5TraceAnalysis.swift */,
       B0D650C2CEE29968DD89F519 /* PM5TransportWrite.swift */,
+      3443A8CB715073ADD04A768D /* PM5Type2Layout.swift */,
       C11956372E41930A6643DECC /* PM5Wire.swift */,
       );
       path = Core;
@@ -1195,6 +1299,7 @@
       875B177C21AA6C2CCE01CF80 /* PM5SessionStatus.swift */,
       AE5C02543E0D09F2589CBF04 /* PM5TraceProcessor.swift */,
       BB23E111C396BB71224AB700 /* PM5TransportFlashLink.swift */,
+      E2B2A47A75B377E9261DEEBA /* PM5TuningBaselineStore.swift */,
       8BFE2F5D4905FF625C91A307 /* PM5TuningState.swift */,
       F593DFD27F6F30C1AAED0DA5 /* PM5UpdateHistory.swift */,
       AC43BC8722B5B2D778BECC00 /* PM5VaultBackup.swift */,
@@ -1227,6 +1332,7 @@
       24DC1869F31C5F7189F01FEB /* PM5VaultCollection.swift */,
       DE0BE5FEBB54A7D6B388E2BF /* PM5VaultEditorView.swift */,
       DDFC0344DD82C7FAB9EECD72 /* PM5VaultRecoveryView.swift */,
+      C547F0BBC09BE717173B7272 /* PM5WarningText.swift */,
       F4FB7840724C4E3CA3250275 /* PM5WorkspaceViews.swift */,
       3174DB4989A3C8D955EC94D8 /* RootView.swift */,
       );
@@ -1319,11 +1425,11 @@
       buildSettings = {
         ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-        CURRENT_PROJECT_VERSION = 10;
+        CURRENT_PROJECT_VERSION = 15;
         GENERATE_INFOPLIST_FILE = NO;
         INFOPLIST_FILE = Proxmark5/Resources/Info.plist;
         IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-        MARKETING_VERSION = 1.0.0;
+        MARKETING_VERSION = 1.4.0;
         PRODUCT_NAME = "$(TARGET_NAME)";
         SWIFT_VERSION = 5.0;
         SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1333,8 +1439,8 @@
         GCC_PREPROCESSOR_DEFINITIONS = "DEBUG=1";
         "DEVELOPMENT_TEAM" = "";
         "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion";
-        "CODE_SIGN_STYLE" = "Automatic";
         "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
+        "CODE_SIGN_STYLE" = "Automatic";
       };
       name = Debug;
     };
@@ -1343,11 +1449,11 @@
       buildSettings = {
         ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-        CURRENT_PROJECT_VERSION = 10;
+        CURRENT_PROJECT_VERSION = 15;
         GENERATE_INFOPLIST_FILE = NO;
         INFOPLIST_FILE = Proxmark5/Resources/Info.plist;
         IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-        MARKETING_VERSION = 1.0.0;
+        MARKETING_VERSION = 1.4.0;
         PRODUCT_NAME = "$(TARGET_NAME)";
         SWIFT_VERSION = 5.0;
         SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1355,8 +1461,8 @@
         SUPPORTS_MACCATALYST = NO;
         "PRODUCT_BUNDLE_IDENTIFIER" = "com.example.PM5Companion";
         "DEVELOPMENT_TEAM" = "";
-        "CODE_SIGN_STYLE" = "Automatic";
         "CODE_SIGN_ENTITLEMENTS" = "Proxmark5/Proxmark5.entitlements";
+        "CODE_SIGN_STYLE" = "Automatic";
       };
       name = Release;
     };
@@ -1446,7 +1552,7 @@
     };
     512943943502FF60B12BB759 /* App Tests */ = {
       isa = PBXGroup;
-      children = (ED216B8131BC04FA124A81D8,21D7728AD2C9BA88DF63DD86,C4F1C488BDEA76DB8150BF76,72D34263175E6C9CE24FF9F2,BF830C7DC9E34AC6CE0FA113,24AF5F7F475B972637EB83BB,991C6A53FFF2A06A7256ED17,02644B47609D43DE8A05DA6E,AAC9A7F0DB542E401EE6F859,4DD524CEA7F7281F9EB6300D,631195FCA58A2C428D0762A2,B4D3C78B41EDD4510626CBAE,F1709F9FEB60B235340ED5B0,8953AE0673E0EEF7E23B5B6B,9BCE70D12951DD8D6653FDC6,26B41FA1C58A546AE1C9F698,BB8A73E509E0F51FFA7A3B27,8777190CAE574B0861A5F366,F0C40958BE2EEA12CD77C1E2,9E89D8D6DEDBC60E746EFDDC,FA62AD04B5425E2DDCFE18A3,50ADE13642B36E138FEC574C,083423CD63605CD0E161487A,AEEC51DB36BBFF9254DD5F71,DE8B43E3699DD0DCA374BF2A,FC11DACA84601A1F8B989AD4,3929F1E1CDB41483485BE076,4CCCB080345A79FDA86C8DDB,0864F15616C33EE396F0A196,D07F4C311646E849FEBC0D49,A709BE7B72BE1AFC6DEFB14B,7944F9F7DE0A718BBD0A9446,);
+      children = (ED216B8131BC04FA124A81D8,21D7728AD2C9BA88DF63DD86,C4F1C488BDEA76DB8150BF76,72D34263175E6C9CE24FF9F2,BF830C7DC9E34AC6CE0FA113,24AF5F7F475B972637EB83BB,991C6A53FFF2A06A7256ED17,02644B47609D43DE8A05DA6E,AAC9A7F0DB542E401EE6F859,4DD524CEA7F7281F9EB6300D,631195FCA58A2C428D0762A2,C94426616994F701B1ED8DA4,B4D3C78B41EDD4510626CBAE,F1709F9FEB60B235340ED5B0,8953AE0673E0EEF7E23B5B6B,9BCE70D12951DD8D6653FDC6,26B41FA1C58A546AE1C9F698,BB8A73E509E0F51FFA7A3B27,8777190CAE574B0861A5F366,F0C40958BE2EEA12CD77C1E2,9E89D8D6DEDBC60E746EFDDC,FA62AD04B5425E2DDCFE18A3,50ADE13642B36E138FEC574C,083423CD63605CD0E161487A,AEEC51DB36BBFF9254DD5F71,DE8B43E3699DD0DCA374BF2A,FC11DACA84601A1F8B989AD4,3929F1E1CDB41483485BE076,4CCCB080345A79FDA86C8DDB,0864F15616C33EE396F0A196,D07F4C311646E849FEBC0D49,A709BE7B72BE1AFC6DEFB14B,7944F9F7DE0A718BBD0A9446,);
       path = Tests/PM5AppTests;
       sourceTree = "<group>";
     };
@@ -1460,7 +1566,7 @@
     63324A9964EB125D9A9B75AD /* App Test Sources */ = {
       isa = PBXSourcesBuildPhase;
       buildActionMask = 2147483647;
-      files = (B43BDD72FF84C8598ED6ED9E,DF5BB74BBB20048ED2F8B567,06537C9B844C43E7BA4A40B7,7B7684E99D8584D26F430BCD,D87C7EB91E1118D35DF9E6F1,07855F824BF6D9F32E9EF8E5,815C9EE67CA00DFADC9B4E34,ECFC6E003AC7186433F35DA6,C53F5612E293BEFCF2CE7632,A712072C057818B7C9E427EE,F5EB6C6919A9D374F13E8280,84DF00FD57C8ECB535F67B5C,7BAC449977C5999FEAE07B09,259627C31BF8139E0236DFD2,9664464DC5E334CD7CA8B8C4,283967D8169BC21435A586DF,6C678C2B4E49A9DF46D31FD2,12228DC5CDD274BCFE44ABAD,C59FC50EEE8B21BD5EA6EFDE,7ACA7C24EBCD93D0131398B7,3F204FA2677018990EA37F56,3BA221154E1B4240B85132DD,BFA85DFF95E23E6DB5A0F79D,B931126E9D821D8DB391C459,3DB625E33DC5D87507EAD959,4FBD350F9E44D380B6DD9580,9DAF9EC4044135EB5F787663,8E35A85DA496BE6B3A79AD95,C9B261D7BFF199318D04199E,5DEFA0BA08007BB490F1474D,E8ED04AD5C63731024B7F106,67B958AAE55D80966C485EA9,);
+      files = (B43BDD72FF84C8598ED6ED9E,DF5BB74BBB20048ED2F8B567,06537C9B844C43E7BA4A40B7,7B7684E99D8584D26F430BCD,D87C7EB91E1118D35DF9E6F1,07855F824BF6D9F32E9EF8E5,815C9EE67CA00DFADC9B4E34,ECFC6E003AC7186433F35DA6,C53F5612E293BEFCF2CE7632,A712072C057818B7C9E427EE,F5EB6C6919A9D374F13E8280,F137189051E6665C59FFD653,84DF00FD57C8ECB535F67B5C,7BAC449977C5999FEAE07B09,259627C31BF8139E0236DFD2,9664464DC5E334CD7CA8B8C4,283967D8169BC21435A586DF,6C678C2B4E49A9DF46D31FD2,12228DC5CDD274BCFE44ABAD,C59FC50EEE8B21BD5EA6EFDE,7ACA7C24EBCD93D0131398B7,3F204FA2677018990EA37F56,3BA221154E1B4240B85132DD,BFA85DFF95E23E6DB5A0F79D,B931126E9D821D8DB391C459,3DB625E33DC5D87507EAD959,4FBD350F9E44D380B6DD9580,9DAF9EC4044135EB5F787663,8E35A85DA496BE6B3A79AD95,C9B261D7BFF199318D04199E,5DEFA0BA08007BB490F1474D,E8ED04AD5C63731024B7F106,67B958AAE55D80966C485EA9,);
       runOnlyForDeploymentPostprocessing = 0;
     };
     953D9DD9E5260B9623D1EBFB /* App proxy */ = {

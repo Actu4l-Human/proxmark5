@@ -12,7 +12,7 @@ import OSLog
 @MainActor
 final class PM5ViewModel: ObservableObject {
     enum RadioMode: String {
-        case none = "Idle", lfWatch = "LF EM410x monitor", hfSniff = "HF 14443-A sniffer", hfEmulation = "HF 14443-A emulation", stopping = "Stopping (awaiting PM5 acknowledgement)"
+        case none = "Idle", lfWatch = "LF monitor", hfSniff = "HF 14443-A sniffer", hfEmulation = "HF 14443-A emulation", stopping = "Stopping (awaiting PM5 acknowledgement)"
     }
 
     enum TransportKind: String, CaseIterable {
@@ -30,6 +30,11 @@ final class PM5ViewModel: ObservableObject {
     @Published private(set) var isResponsive = false
     @Published private var rfSessionReady = false
     @Published private(set) var radioMode: RadioMode = .none
+    struct LoadedEmulatorImage: Equatable {
+        let name: String
+        let tagType: UInt8
+    }
+    @Published private(set) var loadedEmulatorImage: LoadedEmulatorImage?
     @Published private(set) var progress = ""
     @Published private(set) var version: String?
     @Published private(set) var capabilities: PM5Capabilities?
@@ -48,7 +53,9 @@ final class PM5ViewModel: ObservableObject {
     private var batteryReadAt: ContinuousClock.Instant?
     @Published private(set) var lastTag: ISO14443ATag?
     @Published private(set) var lastTypeV: PM5TypeVTag?
-    @Published private(set) var lastLFID: String?
+    @Published private(set) var lfFormat: PM5LFFormat = .em410x
+    @Published private(set) var lastLFTag: PM5LFTag?
+    var lastLFID: String? { lastLFTag?.id }
     @Published private(set) var savedTags: [SavedTag] = []
     @Published private(set) var savedDumps: [SavedDump] = []
     private struct MemoryPresentation {
@@ -64,7 +71,9 @@ final class PM5ViewModel: ObservableObject {
     @Published private(set) var traceIsHFA = false
     @Published private(set) var traceBytes: Data?
     @Published private(set) var traceLength = 0
+    @Published private(set) var requiresFreshTrace = false
     @Published private(set) var isTraceProcessing = false
+    static let maximumLogLines = 2_000
     @Published private(set) var logs: [String] = []
     @Published var errorText: String? {
         didSet { if errorText != oldValue { errorToken = UUID() } }
@@ -263,6 +272,7 @@ final class PM5ViewModel: ObservableObject {
             if reloadRecovery { await self.loadRecoveryJournal() }
             if reloadVaults { await self.loadVaults(onlyFailed: true) }
             if reloadRecovery, self.isRecoveryReady, self.isConnected { self.connected() }
+            self.resumeForegroundReconnect()
         }
     }
 
@@ -488,6 +498,7 @@ final class PM5ViewModel: ObservableObject {
     private let wifi: any PM5WiFiTransporting
     private(set) var connectionEpoch: UInt64 = 0
     private var requestedDeviceContext: PM5DeviceContext?
+    private var backgroundedDeviceContext: PM5DeviceContext?
     private(set) var connectedDeviceContext: PM5DeviceContext?
     private var activeUploadID: UUID?
     private var acknowledgedUploadID: UUID?
@@ -554,8 +565,9 @@ final class PM5ViewModel: ObservableObject {
          backgroundCleanupTimeout: Duration = .seconds(3),
          traceProcessor: any PM5TraceProcessing = PM5TraceProcessor(),
          recoveryJournal: PM5RecoveryJournal? = nil,
-         defaults: UserDefaults = .standard, reconnectDelay: Duration = .seconds(5)) {
-        self.appLock = PM5AppLock(defaults: defaults)
+         defaults: UserDefaults = .standard, reconnectDelay: Duration = .seconds(5),
+         appLock: PM5AppLock? = nil) {
+        self.appLock = appLock ?? PM5AppLock(defaults: defaults)
         self.dashboard = PM5DeviceDashboard(defaults: defaults)
         self.inventory = PM5InventoryState(vault: vault)
         self.reconnectDelay = reconnectDelay
@@ -567,6 +579,7 @@ final class PM5ViewModel: ObservableObject {
         self.wifi = wifi
         self.vault = vault
         self.defaults = defaults
+        self.appLock.onUnlock = { [weak self] in self?.resumeForegroundReconnect() }
         if let id = defaults.string(forKey: Self.lastBluetoothIDKey).flatMap(UUID.init(uuidString:)),
            let name = defaults.string(forKey: Self.lastBluetoothNameKey) {
             lastBluetoothDevice = PM5KnownDevice(id: id, name: name)
@@ -626,6 +639,18 @@ final class PM5ViewModel: ObservableObject {
         }
     }
 
+    private var isValidatedIdleSession: Bool {
+        !isBusy && !bleRestartExpected && radioMode == .none && session.isSynchronized && canUseRF
+    }
+
+    // Foreground, unlock and completion of the previous disconnect can arrive
+    // in any order. Only an accepted schedule consumes the saved endpoint.
+    private func resumeForegroundReconnect() {
+        guard let device = backgroundedDeviceContext, !isConnected, !isConnecting,
+              !isLifecycleTransitioning else { return }
+        scheduleReconnect(to: device)
+    }
+
     // A single foreground attempt, never a scan, command replay or flash retry.
     // The transport already bounds connection and service discovery. Only the
     // endpoint of this validated session is eligible, never the last edited IP.
@@ -662,6 +687,7 @@ final class PM5ViewModel: ObservableObject {
     }
 
     func cancelAutomaticReconnect() {
+        backgroundedDeviceContext = nil
         reconnectTask?.cancel()
         reconnectTask = nil
         isReconnectPending = false
@@ -772,8 +798,8 @@ final class PM5ViewModel: ObservableObject {
             errorText = "Wait for the firmware upload to finish before disconnecting."
             return
         }
+        if isReconnectPending || backgroundedDeviceContext != nil { cancelAutomaticReconnect(); return }
         guard !disconnectRequested else { return }
-        if isReconnectPending { cancelAutomaticReconnect(); return }
         guard isConnected else { disconnectTransport(); return }
         beginSessionCleanup(message: "Stopping PM5 activity before disconnecting…")
     }
@@ -798,6 +824,7 @@ final class PM5ViewModel: ObservableObject {
         guard appIsActive, !appLock.isLocked, !isLifecycleTransitioning, !isRecoveryWorkflowBusy else { disconnectTransport(); return }
         cancelTraceProcessing()
         connectedDeviceContext = requestedDeviceContext
+        restoreTuningBaselines()
         isConnecting = false
         connectionEpoch &+= 1
         disconnectRequested = false
@@ -813,7 +840,8 @@ final class PM5ViewModel: ObservableObject {
         deviceTraceIsHFA = false
         lastTag = nil
         lastTypeV = nil
-        lastLFID = nil
+        lastLFTag = nil
+        loadedEmulatorImage = nil
         compatibilityMessage = "Checking firmware protocol and capabilities…"
         decoder.reset()
         log(transport == .bluetooth ? "BLE AE86 / AE88 connected" : "Direct Wi-Fi TCP connected")
@@ -825,6 +853,11 @@ final class PM5ViewModel: ObservableObject {
             let resetID = self.recoveryDocument.resetID
             let marker = self.recoveryDocument.rfToken(for: context)
             let recoverRF = self.needsRFRecovery || self.rfShutdownUnconfirmed || marker != nil
+            // A fresh capture authorizes only this connection, not a later peer
+            // or another transport that may point at the same PM5.
+            if self.recoveryDocument.sessionOnlyTraces == true || marker != nil || resetID != nil {
+                self.requiresFreshTrace = true
+            }
             if recoverRF {
                 try await self.sendControl(PM5Command.breakLoop)
                 try await self.sendControl(PM5Command.hfDropField)
@@ -843,13 +876,6 @@ final class PM5ViewModel: ObservableObject {
             try await self.getVersion()
             let reply = try await self.request(PM5Command.capabilities, label: "Capabilities")
             self.capabilities = try PM5Capabilities(reply: reply)
-            // Remember only a PM5 that completed validation, so a reconnect never
-            // targets an arbitrary peripheral.
-            if self.transport == .bluetooth, let device = self.requestedBluetoothDevice, self.capabilities?.isPM5 == true {
-                self.defaults.set(device.id.uuidString, forKey: Self.lastBluetoothIDKey)
-                self.defaults.set(device.name, forKey: Self.lastBluetoothNameKey)
-                self.lastBluetoothDevice = device
-            }
             let protocolMatches = self.capabilities?.supportsRFProtocol == true
             self.compatibilityMessage = protocolMatches
                 ? "PM5 capability protocol v13 supported. Configuring RF session…"
@@ -869,6 +895,11 @@ final class PM5ViewModel: ObservableObject {
                 try Task.checkCancellation()
                 self.rfSessionReady = true
                 self.compatibilityMessage = "PM5 capability protocol v13 supported. RF features enabled according to device capabilities."
+                if self.transport == .bluetooth, let device = self.requestedBluetoothDevice {
+                    self.defaults.set(device.id.uuidString, forKey: Self.lastBluetoothIDKey)
+                    self.defaults.set(device.name, forKey: Self.lastBluetoothNameKey)
+                    self.lastBluetoothDevice = device
+                }
             }
             if protocolMatches, self.automaticConnection, self.capabilities?.hasBWM == true,
                self.firmwareUpdate.uploadPhase == .acknowledged, self.firmwareUpdate.awaitingVerification,
@@ -880,9 +911,10 @@ final class PM5ViewModel: ObservableObject {
     }
 
     private func disconnected(_ reason: String?) {
+        loadedEmulatorImage = nil
         let device = connectedDeviceContext
-        let idleDrop = !automaticConnection && !isBusy && !disconnectRequested && !bleRestartExpected &&
-            radioMode == .none && session.isSynchronized && canUseRF
+        let idleDrop = !automaticConnection && isValidatedIdleSession
+        if lifecycleToken != nil { backgroundedDeviceContext = nil }
         let acknowledgedRestart = expectingBWMRestart && firmwareUpdate.uploadPhase == .acknowledged
         expectingBWMRestart = false
         cancelTraceProcessing()
@@ -925,6 +957,7 @@ final class PM5ViewModel: ObservableObject {
         isResponsive = false
         rfSessionReady = false
         isBusy = false
+        isStartingRF = false
         radioMode = .none
         stopFailed = false
         progress = ""
@@ -951,6 +984,7 @@ final class PM5ViewModel: ObservableObject {
             errorText = "The BWM restarted Bluetooth to apply the pairing change. Reconnect; iOS asks for the passkey when pairing is required."
         } else {
             if let device, idleDrop || acknowledgedRestart { scheduleReconnect(to: device) }
+            resumeForegroundReconnect()
             if let reason, !isReconnectPending { errorText = reason }
         }
         log("PM5 disconnected" + (reason.map { ": \($0)" } ?? ""))
@@ -974,6 +1008,8 @@ final class PM5ViewModel: ObservableObject {
         guard !session.hasPending && !isBusy && radioMode == .none else { errorText = "Stop the current operation first"; return false }
         isBusy = true
         foregroundRFActive = requireRF && startsRF
+        // Another RF operation can repurpose the FPGA's emulator memory.
+        if foregroundRFActive { loadedEmulatorImage = nil }
         progress = description
         let epoch = connectionEpoch
         operationTask = Task {
@@ -1055,11 +1091,7 @@ final class PM5ViewModel: ObservableObject {
         return response
     }
 
-    func ensureSuccess(_ reply: PM5Reply, context: String) throws {
-        guard reply.status == 0 else {
-            throw PM5FeatureError.invalidResponse("\(context) failed (PM5 status \(reply.status), reason \(reply.reason))")
-        }
-    }
+    func ensureSuccess(_ reply: PM5Reply, context: String) throws { try reply.requireSuccess(context) }
 
     /// BREAK_LOOP / HF_DROPFIELD have no direct response in the pinned firmware.
     func sendControl(_ command: UInt16, payload: Data = Data()) async throws {
@@ -1125,9 +1157,15 @@ final class PM5ViewModel: ObservableObject {
         }
     }
 
-    private var osImageBlocker: String? {
-        guard let image = osFlash.image, osFlash.imageSHA256 != nil else { return "Choose fullimage.elf first." }
+    private var osImageSelectionBlocker: String? {
+        guard osFlash.image != nil, osFlash.imageSHA256 != nil else { return "Choose the PM5 OS file first." }
         if osFlash.isImporting { return "Wait for the image check to finish." }
+        if osFlash.digestMatches == false { return "The pasted SHA-256 does not match this image." }
+        return nil
+    }
+
+    private var osImageBlocker: String? {
+        guard let image = osFlash.image else { return "Choose the PM5 OS file first." }
         guard PM5Capabilities.reviews(label: image.label), image.clean != 0 else {
             return "This image is not one of the app's reviewed builds."
         }
@@ -1135,8 +1173,7 @@ final class PM5ViewModel: ObservableObject {
     }
 
     var osFlashBlocker: String? {
-        guard osFlash.image != nil, osFlash.imageSHA256 != nil else { return "Choose fullimage.elf first." }
-        if osFlash.isImporting { return "Wait for the image check to finish." }
+        if let blocker = osImageSelectionBlocker { return blocker }
         if let blocker = updateSessionBlocker { return blocker }
         if osFlash.isInterrupted { return "An interrupted OS update is recorded. Check the recovery instructions below." }
         guard isConnected else { return "Connect to the PM5 over Wi-Fi or Bluetooth." }
@@ -1158,6 +1195,7 @@ final class PM5ViewModel: ObservableObject {
     }
 
     var osFlashRetryBlocker: String? {
+        if let blocker = osImageSelectionBlocker { return blocker }
         if let blocker = osImageBlocker { return blocker }
         guard osFlash.isInterrupted else { return "No interrupted OS update is recorded." }
         guard !isConnected, !isConnecting else { return "Disconnect before retrying the recorded PM5." }
@@ -1513,9 +1551,11 @@ final class PM5ViewModel: ObservableObject {
 
     func appDidEnterBackground() {
         guard appIsActive else { return }
+        let eligible = autoReconnectEnabled && isValidatedIdleSession && !rfShutdownUnconfirmed && !osFlash.isInterrupted
         appIsActive = false
         appLock.lock()
         cancelAutomaticReconnect()
+        backgroundedDeviceContext = eligible ? connectedDeviceContext : nil
         if osFlash.isRunning {
             // Bootloader sessions cannot receive NG stop/field-off frames.
             osFlashTask?.cancel()
@@ -1588,6 +1628,7 @@ final class PM5ViewModel: ObservableObject {
                 self.disconnectTransport()
             } catch {
                 guard self.lifecycleToken == token, self.connectionEpoch == epoch else { return }
+                self.backgroundedDeviceContext = nil
                 if self.rfShutdownUnconfirmed || self.foregroundRFActive || self.radioMode != .none {
                     self.markRFShutdownUnconfirmed()
                 } else {
@@ -1614,6 +1655,7 @@ final class PM5ViewModel: ObservableObject {
         if !isConnected && needsRFRecovery {
             compatibilityMessage = "Reconnect to revalidate PM5 before starting RF operations."
         }
+        resumeForegroundReconnect()
     }
 
     func waitForBackgroundCleanup() async { await backgroundCleanupTask?.value }
@@ -1621,6 +1663,7 @@ final class PM5ViewModel: ObservableObject {
     /// Called by both the local deadline and iOS background-time expiration.
     func expireBackgroundCleanup() {
         guard lifecycleToken != nil else { return }
+        backgroundedDeviceContext = nil
         needsRFRecovery = true
         if rfShutdownUnconfirmed { markRFShutdownUnconfirmed() }
         else { rfLifecycleMessage = "Session cleanup expired. Reconnect before continuing." }
@@ -1878,11 +1921,13 @@ final class PM5ViewModel: ObservableObject {
     }
 
 
-    func probeA() async throws -> ISO14443ATag? {
-        let reply = try await request(PM5TypeA.reader, payload: PM5TypeA.select(), label: "Select HF-A tag")
-        try ensureSuccess(reply, context: "HF-A selection")
-        return try PM5TagRecognition.parseTypeA(reply)
+    private var tagIO: PM5TagIO {
+        PM5TagIO(request: { try await self.request($0, payload: $1, label: $2, timeout: $3) },
+                 progress: { self.progress = $0 })
     }
+
+    func probeA() async throws -> ISO14443ATag? { try await tagIO.probeA() }
+    func probeV() async throws -> PM5TypeVTag? { try await tagIO.probeV() }
 
     private func selectA() async throws -> ISO14443ATag {
         guard let tag = try await probeA() else { throw PM5FeatureError.invalidResponse("No ISO 14443-A tag found") }
@@ -1890,18 +1935,13 @@ final class PM5ViewModel: ObservableObject {
         return tag
     }
 
-    private func selectAKeepingField() async throws -> ISO14443ATag {
-        let reply = try await request(PM5TypeA.reader, payload: PM5TypeA.select(keep: true), label: "Select Type 2 tag")
-        try ensureSuccess(reply, context: "Type 2 selection")
-        guard let tag = ISO14443ATag(response: reply) else {
-            throw PM5FeatureError.invalidResponse("No Type 2-compatible ISO14443-A tag")
-        }
-        guard tag.sak == "00" else {
-            throw PM5FeatureError.invalidResponse("Selected tag is not a supported NFC Type 2 memory tag (SAK must be 00).")
-        }
+    private func selectType2() async throws -> ISO14443ATag {
+        let tag = try await tagIO.selectType2()
         lastTag = tag
         return tag
     }
+
+    private func saveBackup(_ capture: PM5TagIO.Capture) async throws { try await saveDumpStrict(SavedDump(capture)) }
 
     func stopIdentify() { if isIdentifying { identifyStopRequested = true } }
 
@@ -1921,14 +1961,14 @@ final class PM5ViewModel: ObservableObject {
                 if capabilities.supports(PM5TypeA.reader), let tag = try await self.probeA() {
                     self.lastTag = tag
                     self.tagFoundCount += 1
-                    self.log("ISO 14443-A UID \(tag.uid), ATQA \(tag.atqa), SAK \(tag.sak)")
+                    self.log("ISO 14443-A tag, ATQA \(tag.atqa), SAK \(tag.sak)")
                     return
                 }
                 guard !self.identifyStopRequested else { return }
                 if capabilities.supports(PM5Command.hf15Command), let tag = try await self.probeV() {
                     self.lastTypeV = tag
                     self.tagFoundCount += 1
-                    self.log("ISO 15693 UID \(tag.uid), DSFID \(String(format: "%02X", tag.dsfid))")
+                    self.log("ISO 15693 tag, DSFID \(String(format: "%02X", tag.dsfid))")
                     return
                 }
                 if self.identifyStopRequested { return }
@@ -1943,78 +1983,68 @@ final class PM5ViewModel: ObservableObject {
             self.lastTag = nil
             let tag = try await self.selectA()
             self.tagFoundCount += 1
-            self.log("ISO 14443-A UID \(tag.uid), ATQA \(tag.atqa), SAK \(tag.sak)")
+            self.log("ISO 14443-A tag, ATQA \(tag.atqa), SAK \(tag.sak)")
         }
     }
 
-    private func exchangeA(_ data: Data, label: String) async throws -> PM5TypeAResponse {
-        let response = try await request(PM5TypeA.reader, payload: PM5TypeA.exchange(data), label: label)
-        return try PM5TypeAResponse(reply: response)
+    func readMifareClassic(customKey: String, keyType: PM5MifareClassic.KeyType) {
+        run("Reading MIFARE Classic memory", requireRF: true, dropField: true) {
+            guard customKey.utf8.count == 12, let key = try? PM5Hex.decode(customKey), key.count == 6 else {
+                throw PM5FeatureError.invalidLength
+            }
+            let tag = try await self.selectA()
+            guard let sak = UInt8(tag.sak, radix: 16), let size = PM5MifareClassic.Size(sak: sak) else {
+                throw PM5FeatureError.invalidResponse("This tag does not report a MIFARE Classic SAK")
+            }
+            self.requiresFreshTrace = true
+            self.traceLength = 0
+            // Commit before the first authenticated request. RF shutdown clears
+            // its own recovery marker, not the device's stored trace.
+            if self.recoveryDocument.sessionOnlyTraces != true {
+                try await self.updateRecovery { try await $0.restrictDeviceTraces() }
+            }
+            let capture = try await self.tagIO.readClassic(tag, size: size, key: key, keyType: keyType)
+            try await self.publishAndSave(SavedDump(capture), records: [])
+        }
+    }
+
+    private func publishAndSave(_ dump: SavedDump, records: [PM5NDEFRecord]) async throws {
+        // A failed storage snapshot must not discard the only copy of the capture.
+        publish(dump: dump, ndefRecords: records)
+        do { try await saveDumpStrict(dump, ndefRecords: records) }
+        catch {
+            publish(dump: dump, ndefRecords: records)
+            throw error
+        }
     }
 
     func readType2Dump() {
         run("Reading NFC Type 2 memory", requireRF: true, dropField: true) {
-            let tag = try await self.selectAKeepingField()
-            let first = try await self.exchangeA(Data([0x30, 0]), label: "Read pages 0–3").type2ReadData()
-            let geometry = try PM5Type2Memory(first16: first)
-            var memory = first
-            for page in stride(from: 4, to: geometry.pages, by: 4) {
-                let block = try await self.exchangeA(Data([0x30, UInt8(page)]), label: "Read pages \(page)–\(page+3)").type2ReadData()
-                memory.append(block.prefix(min(16, (geometry.pages-page)*4)))
-                self.progress = "Type 2 · page \(min(page+4, geometry.pages))/\(geometry.pages)"
-            }
+            let capture = try await self.tagIO.readType2(self.selectType2())
             var records: [PM5NDEFRecord] = []
-            do { records = try PM5NDEF.parseType2(Data(memory.dropFirst(16))) }
+            do { records = try PM5NDEF.parseType2(Data(capture.bytes.dropFirst(16))) }
             catch { self.log("Raw memory retained; NDEF decode: \(error.localizedDescription)") }
-            let dump = SavedDump(name: "Type2-\(tag.uid)", family: "NFC Type 2", uid: tag.uid, bytes: memory,
-                                 notes: "\(geometry.pages) pages · \(geometry.userBytes) user bytes")
-            // The capture is published before persistence and re-published on
-            // vault failure so the failure snapshot cannot drop the only copy.
-            self.publish(dump: dump, ndefRecords: records)
-            do { try await self.saveDumpStrict(dump, ndefRecords: records) }
-            catch {
-                self.publish(dump: dump, ndefRecords: records)
-                throw error
-            }
-            self.log("Read Type 2: \(memory.count) bytes, \(records.count) NDEF records")
+            try await self.publishAndSave(SavedDump(capture), records: records)
+            self.log("Read Type 2: \(capture.bytes.count) bytes, \(records.count) NDEF records")
+        }
+    }
+
+    func writeType2NDEF(_ content: PM5NDEFContent) {
+        run("Write NDEF to NFC Type 2 tag", requireRF: true, dropField: true) {
+            let pages = try await self.tagIO.writeNDEF(content, to: self.selectType2(), backup: self.saveBackup)
+            self.log("Verified NDEF write across \(pages) user pages")
         }
     }
 
     func writeType2Page(page: Int, contents: String) {
         run("Write and verify NFC Type 2 page", requireRF: true, dropField: true) {
-            guard (4...15).contains(page) else { throw PM5FeatureError.memoryAccessDenied }
+            guard (4...225).contains(page) else { throw PM5FeatureError.memoryAccessDenied }
             let data = try PM5Hex.decode(contents)
             guard data.count == 4 else { throw PM5FeatureError.invalidLength }
-            let tag = try await self.selectAKeepingField()
-            let first = try await self.exchangeA(Data([0x30, 0]), label: "Check Type 2 CC").type2ReadData()
-            let geometry = try PM5Type2Memory(first16: first)
-            try geometry.validateUserWrite(page: page)
-            let previousPages = try await self.exchangeA(Data([0x30, UInt8(page)]), label: "Back up user page \(page)").type2ReadData()
-            let original = Data(previousPages.prefix(4))
-            try await self.saveDumpStrict(SavedDump(name: "Backup-Type2-\(tag.uid)-page-\(page)",
-                                              family: "Type 2 pre-write backup", uid: tag.uid,
-                                              bytes: original, notes: "Original page \(page), prior to attempted write"))
-            guard original != data else {
-                self.log("User page \(page) already contains requested bytes; no write performed")
-                return
-            }
-            let write = try PM5TypeA.writeUserPage(UInt8(page), data: data)
-            let writeReply = try await self.request(PM5TypeA.reader, payload: write, label: "Write user page \(page)")
-            guard try PM5TypeAResponse(reply: writeReply).type2WriteAccepted() else {
-                throw PM5FeatureError.invalidResponse("Tag rejected write")
-            }
-            let readback = try await self.exchangeA(Data([0x30, UInt8(page)]), label: "Verify Type 2 write").type2ReadData()
-            guard Data(readback.prefix(4)) == data else { throw PM5FeatureError.invalidResponse("Write verification mismatch") }
-            self.log("Verified Type 2 page \(page) on UID \(tag.uid)")
+            let result = try await self.tagIO.writeType2Page(page, data: data, tag: self.selectType2(), backup: self.saveBackup)
+            self.log(result == .written ? "Verified Type 2 page \(page)"
+                     : "User page \(page) already contains requested bytes; no write performed")
         }
-    }
-
-    func probeV() async throws -> PM5TypeVTag? {
-        let reply = try await request(PM5Command.hf15Command, payload: PM5TypeV.inventory(), label: "ISO 15693 inventory")
-        // PM3_ETIMEOUT with no RF bytes is a single-slot miss, not a transport timeout.
-        if reply.status == -4, reply.payload.isEmpty { return nil }
-        try ensureSuccess(reply, context: "ISO 15693 inventory")
-        return try PM5TypeVTag(reply: reply)
     }
 
     private func inventoryV() async throws -> PM5TypeVTag {
@@ -2028,83 +2058,34 @@ final class PM5ViewModel: ObservableObject {
             self.lastTypeV = nil
             let tag = try await self.inventoryV()
             self.tagFoundCount += 1
-            self.log("ISO 15693 UID \(tag.uid), DSFID \(String(format: "%02X", tag.dsfid))")
+            self.log("ISO 15693 tag, DSFID \(String(format: "%02X", tag.dsfid))")
         }
-    }
-
-    private func readSystemInfoV(_ tag: PM5TypeVTag) async throws -> PM5TypeVSystemInfo {
-        let reply = try await request(PM5Command.hf15Command, payload: PM5TypeV.getSystemInfo(uidLSB: tag.uidOnWire), label: "ISO15693 memory geometry")
-        let result = try PM5TypeVSystemInfo(reply: reply)
-        guard result.uidOnWire == tag.uidOnWire else {
-            throw PM5FeatureError.invalidResponse("ISO15693 system-info UID does not match the selected tag.")
-        }
-        return result
-    }
-
-    private func readBlockV(_ block: Int, tag: PM5TypeVTag, size: Int) async throws -> Data {
-        let reply = try await request(PM5Command.hf15Command,
-                                      payload: PM5TypeV.readBlock(UInt8(block), uidLSB: tag.uidOnWire), label: "Read ISO15693 block \(block)")
-        let frame = try PM5TypeV.validatedRF(reply)
-        guard frame.count == 1+size else { throw PM5FeatureError.invalidResponse("Unexpected ISO15693 block size") }
-        return Data(frame.dropFirst())
     }
 
     func readTypeVDump() {
         run("Reading ISO 15693 memory", requireRF: true, dropField: true) {
-            let tag = try await self.inventoryV()
-            let info = try await self.readSystemInfoV(tag)
-            var memory = Data()
-            for block in 0..<info.blocks {
-                let bytes = try await self.readBlockV(block, tag: tag, size: info.bytesPerBlock)
-                memory.append(bytes)
-                self.progress = "ISO15693 · block \(block+1)/\(info.blocks)"
-            }
-            let dump = SavedDump(name: "ISO15693-\(tag.uid)", family: "ISO 15693", uid: tag.uid, bytes: memory,
-                                 notes: "\(info.blocks) blocks × \(info.bytesPerBlock) bytes")
-            // Publish before persisting; keep the copy if the vault rejects it.
-            self.publish(dump: dump, ndefRecords: [])
-            do { try await self.saveDumpStrict(dump) }
-            catch {
-                self.publish(dump: dump, ndefRecords: [])
-                throw error
-            }
-            self.log("ISO15693 memory read complete (\(memory.count) bytes)")
+            let capture = try await self.tagIO.readTypeV(self.inventoryV())
+            try await self.publishAndSave(SavedDump(capture), records: [])
+            self.log("ISO15693 memory read complete (\(capture.bytes.count) bytes)")
         }
     }
 
     func writeTypeVBlock(block: Int, contents: String) {
         run("Write and verify ISO 15693 block", requireRF: true, dropField: true) {
             let data = try PM5Hex.decode(contents)
-            let tag = try await self.inventoryV()
-            let info = try await self.readSystemInfoV(tag)
-            guard block >= 0, block < info.blocks, data.count == info.bytesPerBlock else {
-                throw PM5FeatureError.memoryAccessDenied
-            }
-            let original = try await self.readBlockV(block, tag: tag, size: info.bytesPerBlock)
-            try await self.saveDumpStrict(SavedDump(name: "Backup-ISO15693-\(tag.uid)-block-\(block)",
-                                              family: "ISO 15693 pre-write backup", uid: tag.uid,
-                                              bytes: original, notes: "Original block \(block), prior to attempted write"))
-            guard original != data else {
-                self.log("Block \(block) already contains requested bytes; no write performed")
-                return
-            }
-            let reply = try await self.request(PM5Command.hf15Command,
-                                               payload: PM5TypeV.writeBlock(UInt8(block), uidLSB: tag.uidOnWire, contents: data),
-                                               label: "Write ISO15693 block \(block)")
-            let response = try PM5TypeV.validatedRF(reply)
-            guard response.count == 1 else { throw PM5FeatureError.invalidResponse("Unexpected ISO15693 write ACK") }
-            let check = try await self.readBlockV(block, tag: tag, size: info.bytesPerBlock)
-            guard check == data else { throw PM5FeatureError.invalidResponse("ISO15693 write did not verify") }
-            self.log("Verified ISO15693 block \(block) on UID \(tag.uid)")
+            let result = try await self.tagIO.writeTypeVBlock(block, data: data, tag: self.inventoryV(), backup: self.saveBackup)
+            self.log(result == .written ? "Verified ISO15693 block \(block)"
+                     : "Block \(block) already contains requested bytes; no write performed")
         }
     }
 
-    private func startRadio(_ mode: RadioMode, command: UInt16, payload: Data = Data()) {
+    private func startRadio(_ mode: RadioMode, command: UInt16, payload: Data = Data(), clearEmulator: Bool = false) {
         guard canUseRF else { errorText = compatibilityMessage; return }
         guard !isBusy && !session.hasPending && radioMode == .none else { errorText = "Device is busy"; return }
         guard capabilities?.supports(command) == true else {
             errorText = "This firmware does not include the requested RF feature."; return
         }
+        loadedEmulatorImage = nil
         radioMode = mode
         radioGeneration = UUID()
         deviceTraceIsHFA = mode != .lfWatch
@@ -2114,37 +2095,51 @@ final class PM5ViewModel: ObservableObject {
         progress = "Starting \(mode.rawValue)…"
         let epoch = connectionEpoch
         operationTask = Task {
+            defer { if self.connectionEpoch == epoch { self.isStartingRF = false } }
+            var sendingStart = false
             do {
-                guard self.appIsActive, !self.disconnectRequested else { return }
+                guard self.appIsActive, !self.disconnectRequested, self.radioMode == mode else { return }
+                if clearEmulator {
+                    self.progress = "Clearing and verifying PM5 emulator memory…"
+                    try await self.clearManualEmulatorMemory()
+                    guard self.radioMode == mode else { return }
+                }
                 try await self.persistRFIntent()
                 try Task.checkCancellation()
-                guard self.connectionEpoch == epoch, self.isConnected, self.appIsActive, !self.disconnectRequested else { return }
+                guard self.connectionEpoch == epoch, self.isConnected, self.appIsActive,
+                      !self.disconnectRequested, self.radioMode == mode else { return }
+                sendingStart = true
                 try await self.sendControl(command, payload: payload)
                 guard self.connectionEpoch == epoch, self.radioMode == mode else { return }
-                self.isStartingRF = false
+                if mode == .hfSniff { self.requiresFreshTrace = false }
                 self.progress = "\(mode.rawValue) · press Stop to end"
                 self.log("Sent \(mode.rawValue) start command; RF behavior requires device validation")
             } catch {
                 guard self.connectionEpoch == epoch else { return }
-                self.isStartingRF = false
-                self.errorText = "RF start failed: \(error.localizedDescription)"
-                // Journal and storage failures never wrote a byte to the PM5;
-                // keep the healthy command session instead of desynchronizing.
-                if error is PM5RecoveryJournal.JournalError || error is PM5StorageError {
-                    self.radioMode = .none
-                    self.isBusy = false
-                    self.progress = ""
-                    self.operationTask = nil
+                if sendingStart {
+                    self.errorText = "RF start failed: \(error.localizedDescription)"
+                    self.session.invalidate(error)
                     return
                 }
-                self.session.invalidate(error)
+                // An acknowledged preflight refusal never started RF. STOP or
+                // lifecycle cleanup may already own the operation slot.
+                guard self.radioMode == mode, !self.disconnectRequested else { return }
+                self.errorText = "RF start failed: \(error.localizedDescription)"
+                self.radioMode = .none
+                self.isBusy = false
+                self.progress = ""
+                self.operationTask = nil
             }
         }
     }
 
-    func startLFWatch() {
-        lastLFID = nil
-        startRadio(.lfWatch, command: PM5Command.lfEM410xWatch)
+    func startLFWatch(_ format: PM5LFFormat = .em410x) {
+        guard radioMode == .none else { errorText = "Stop the current operation first"; return }
+        startRadio(.lfWatch, command: format.command)
+        if radioMode == .lfWatch {
+            lastLFTag = nil
+            lfFormat = format
+        }
     }
 
     func startHFSniff() {
@@ -2157,11 +2152,68 @@ final class PM5ViewModel: ObservableObject {
         startRadio(.hfSniff, command: PM5Command.hf14aSniff, payload: Data([0]))
     }
 
+    private func writeEmulatorChunk(_ chunk: Data) async throws {
+        let reply = try await request(PM5EmulatorImage.memset, payload: chunk, label: "Write emulator memory")
+        try ensureSuccess(reply, context: "Writing emulator memory")
+        guard reply.payload.isEmpty else { throw PM5FeatureError.invalidResponse("Unexpected emulator write reply") }
+    }
+
+    private func clearManualEmulatorMemory() async throws {
+        // An explicit UID does not stop the simulator serving old data. The
+        // pinned firmware's CLEAR flag zeros all 8 KiB before writing block 0.
+        guard capabilities?.emulatorBytes == PM5EmulatorImage.maximumBytes else {
+            throw PM5FeatureError.invalidResponse("Cannot verify this PM5's emulator memory size.")
+        }
+        var clear = PM5EmulatorImage.memgetPayload(block: 0, count: 1)
+        clear.append(contentsOf: [1, 0, 0, 0, 0])
+        try await writeEmulatorChunk(clear)
+        for offset in stride(from: 0, to: PM5EmulatorImage.maximumBytes, by: 512) {
+            guard radioMode == .hfEmulation else { throw CancellationError() }
+            let payload = PM5EmulatorImage.memgetPayload(block: UInt16(offset / 4), count: 128)
+            let reply = try await request(PM5EmulatorImage.memget, payload: payload, label: "Verify blank emulator memory")
+            try ensureSuccess(reply, context: "Verifying blank emulator memory")
+            guard reply.payload.count == 512, reply.payload.allSatisfy({ $0 == 0 }) else {
+                throw PM5FeatureError.invalidResponse("PM5 emulator memory is not verified blank. Emulation was not started.")
+            }
+        }
+    }
+
+    func loadEmulatorImage(_ dump: SavedDump) {
+        run("Loading emulator image", requireRF: true, dropField: true) {
+            guard dump.family == "NFC Type 2" else {
+                throw PM5FeatureError.invalidResponse("This record cannot be loaded into the emulator.")
+            }
+            let image = try PM5EmulatorImage.type2(dump: dump.bytes)
+            guard let caps = self.capabilities, caps.emulatorBytes == 0 || image.bytes.count <= caps.emulatorBytes else {
+                throw PM5FeatureError.invalidResponse("The image exceeds the PM5 emulator memory size.")
+            }
+            let chunks = PM5EmulatorImage.memsetPayloads(for: image)
+            for chunk in chunks { try await self.writeEmulatorChunk(chunk) }
+            for chunk in chunks {
+                // MEMGET takes the same block/count/width prefix as MEMSET, without flags.
+                let reply = try await self.request(PM5EmulatorImage.memget, payload: chunk.prefix(4), label: "Verify test image")
+                try self.ensureSuccess(reply, context: "Reading emulator memory")
+                guard reply.payload.elementsEqual(chunk.dropFirst(5)) else {
+                    throw PM5FeatureError.invalidResponse("Emulator memory verification mismatch")
+                }
+            }
+            self.loadedEmulatorImage = LoadedEmulatorImage(name: dump.name, tagType: image.tagType)
+        }
+    }
+
+    func startLoadedEmulation() {
+        guard let image = loadedEmulatorImage else { errorText = "Load a Type 2 test image from the Vault first."; return }
+        do {
+            let payload = try PM5Emulation.hf14aFromEmulatorMemory(tagType: image.tagType)
+            startRadio(.hfEmulation, command: PM5Command.hf14aSimulate, payload: payload)
+        } catch { errorText = error.localizedDescription }
+    }
+
     func startHFEmulation(tagType: UInt8, uid: String) {
         do {
             let bytes = try PM5Hex.decode(uid)
             let payload = try PM5Emulation.hf14a(tagType: tagType, uid: bytes)
-            startRadio(.hfEmulation, command: PM5Command.hf14aSimulate, payload: payload)
+            startRadio(.hfEmulation, command: PM5Command.hf14aSimulate, payload: payload, clearEmulator: true)
         } catch { errorText = error.localizedDescription }
     }
 
@@ -2212,6 +2264,10 @@ final class PM5ViewModel: ObservableObject {
     }
 
     func downloadTrace() {
+        guard !requiresFreshTrace else {
+            errorText = "Start a new RF capture before downloading a trace."
+            return
+        }
         run("Downloading RF trace", requireRF: true, startsRF: false) {
             self.cancelTraceProcessing()
             let generation = self.traceGeneration
@@ -2347,8 +2403,8 @@ final class PM5ViewModel: ObservableObject {
     }
 
     func saveLastLF() {
-        guard let lastLFID else { return }
-        persistTag(SavedTag(uid: lastLFID, label: "EM410x LF"))
+        guard let tag = lastLFTag else { return }
+        persistTag(SavedTag(uid: tag.id, label: tag.format.label))
     }
 
     private func persistTag(_ tag: SavedTag) {
@@ -2390,7 +2446,7 @@ final class PM5ViewModel: ObservableObject {
                 if self.applyVaultSnapshot(result.snapshot) {
                     self.memoryPresentation = MemoryPresentation(dump: result.dump, ndefRecords: [])
                 }
-                self.log("Imported \(result.dump.bytes.count)-byte file \(result.dump.name)")
+                self.log("Imported \(result.dump.bytes.count)-byte file")
             } catch { self.presentStorageFailure(error, prefix: "Import failed") }
         }
     }
@@ -2452,7 +2508,7 @@ final class PM5ViewModel: ObservableObject {
         let completedMode = radioMode
         let expected: UInt16
         switch radioMode {
-        case .lfWatch: expected = PM5Command.lfEM410xWatch
+        case .lfWatch: expected = lfFormat.command
         case .hfSniff: expected = PM5Command.hf14aSniff
         // Pinned firmware responds to HF-A simulation using MIFARE_SIMULATE.
         case .hfEmulation: expected = 0x0610
@@ -2481,19 +2537,16 @@ final class PM5ViewModel: ObservableObject {
     }
 
     private func handleDebug(_ reply: PM5Reply) {
-        guard reply.command == PM5Wire.Command.debugPrintString else { return }
-        // RRG client/src/comms.c CMD_DEBUG_PRINT_STRING NG payload has a
-        // two-byte flags prefix and then raw UTF-8 text (not a C string).
-        guard reply.payload.count > 2 else { return }
-        let content = Data(reply.payload.dropFirst(2))
-        let value = String(decoding: content.prefix { $0 != 0 }, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty && value.count <= 4000 else { return }
-        if let uid = PM5LFTagParser.em410xID(value), radioMode == .lfWatch, lastLFID != uid {
-            lastLFID = uid
-            tagFoundCount += 1
+        guard session.pendingCommand != PM5MifareClassic.readSector, let value = reply.debugText else { return }
+        if radioMode == .lfWatch, let tag = PM5LFTagParser.tag(value, format: lfFormat) {
+            if tag.id != lastLFID {
+                lastLFTag = tag
+                tagFoundCount += 1
+                log("Detected \(tag.format.name) test tag")
+            }
+            return
         }
-        if session.pendingCommand == PM5Wire.Command.status,
+        if !requiresFreshTrace, session.pendingCommand == PM5Wire.Command.status,
            let match = value.range(of: "traceLen\\s*[.:=]*\\s*(\\d+)", options: .regularExpression) {
             let numbers = value[match].filter { $0.isNumber }
             if let size = Int(numbers), size >= 0, size <= PM5Trace.maximumCaptureBytes,
@@ -2503,9 +2556,10 @@ final class PM5ViewModel: ObservableObject {
     }
 
     func log(_ message: String) {
-        diagnosticLogger.info("\(PM5LogRedactor.sanitize(message), privacy: .public)")
+        let safeMessage = PM5LogRedactor.sanitize(message)
+        diagnosticLogger.info("\(safeMessage, privacy: .public)")
         let clock = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
-        logs.append("\(clock)  \(message)")
-        if logs.count > 240 { logs.removeFirst(logs.count - 240) }
+        logs.append("\(clock)  \(safeMessage)")
+        if logs.count > Self.maximumLogLines { logs.removeFirst(logs.count - Self.maximumLogLines) }
     }
 }

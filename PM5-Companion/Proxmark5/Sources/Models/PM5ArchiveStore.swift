@@ -12,6 +12,8 @@ struct SavedDump: Sendable, Identifiable, Codable, Equatable {
     var notes: String
     var collection: String? = nil
     var photoJPEG: Data? = nil
+    /// MIFARE Classic sectors the key did not open; their bytes are zero, not card data.
+    var unreadSectors: [Int]? = nil
 
     init(name: String, family: String, uid: String, bytes: Data, notes: String = "", createdAt: Date = Date()) {
         id = UUID()
@@ -21,6 +23,11 @@ struct SavedDump: Sendable, Identifiable, Codable, Equatable {
         self.bytes = bytes
         self.createdAt = createdAt
         self.notes = notes
+    }
+
+    init(_ capture: PM5TagIO.Capture) {
+        self.init(name: capture.name, family: capture.family, uid: capture.uid, bytes: capture.bytes, notes: capture.notes)
+        unreadSectors = capture.unreadSectors
     }
 }
 
@@ -63,6 +70,7 @@ final class PM5ArchiveStore {
                                      bytes: item.bytes, notes: item.notes, createdAt: item.createdAt)
             imported.collection = PM5VaultMetadata.trimmed(item.collection)
             imported.photoJPEG = item.photoJPEG
+            imported.unreadSectors = item.unreadSectors
             try Self.validate([imported])
             return imported
         }
@@ -86,6 +94,7 @@ final class PM5ArchiveStore {
             guard !item.bytes.isEmpty, item.bytes.count <= maximumDumpBytes,
                   item.name.count <= 120, item.family.count <= 80,
                   item.uid.count <= 128, item.notes.count <= 2048,
+                  (item.unreadSectors ?? []).count <= 40, (item.unreadSectors ?? []).allSatisfy((0..<40).contains),
                   PM5VaultMetadata.isValid(item.collection, maximumBytes: PM5VaultMetadata.maximumCollectionBytes),
                   identifiers.insert(item.id).inserted else { throw PM5StorageError.invalidRecords }
             totalBytes += item.bytes.count

@@ -136,14 +136,14 @@ struct PM5InventoryResults: View {
                 .disabled(!canChange)
                 .accessibilityIdentifier("inventory.export")
             }
-            if let exportError { Text(exportError).font(.caption).foregroundStyle(.orange) }
+            if let exportError { PM5WarningText(exportError) }
             Button(pendingSave ? "Clear unconfirmed result…" : "Delete scan…", role: .destructive) {
                 confirmingDelete = true
             }
             .disabled(!canChange)
             .accessibilityIdentifier("inventory.delete")
             if pendingSave && !model.inventory.isHistoryBusy {
-                Text("Saving this scan could not be confirmed.").font(.caption).foregroundStyle(.orange)
+                PM5WarningText("Saving this scan could not be confirmed.")
             }
         }
     }
@@ -190,6 +190,7 @@ private struct PM5InventoryObservationRow: View {
     private var hint: String? {
         switch observation.sample.protocolHint {
         case .type2Candidate: return "Possible NFC Forum Type 2 tag"
+        case .classicCandidate: return "MIFARE Classic compatible SAK"
         case .isoDEPAdvertised: return "SAK advertises ISO-DEP support"
         case .iso15693: return "ISO 15693 inventory reply"
         case .unclassified: return nil
@@ -197,7 +198,7 @@ private struct PM5InventoryObservationRow: View {
     }
 }
 
-private struct PM5InventoryCSVDocument: FileDocument {
+struct PM5InventoryCSVDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.commaSeparatedText] }
     let data: Data
 

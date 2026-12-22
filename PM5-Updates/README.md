@@ -101,11 +101,12 @@ client refuses a missing sidecar.
 
 Close other PM5 clients, including any Companion connection. Connect only the
 intended PM5 using the USB connector next to its button (not the side connector).
-On macOS, `./update.py ports` lists Proxmark USB serial ports identified from
-vendor/product IDs without opening the serial connection. IDs can be shared
-across Proxmark models; port detection is not a hardware compatibility check.
+On macOS and Linux, `./update.py ports` lists Proxmark USB serial ports by
+vendor/product ID without opening the serial connection. Linux detection reads
+`ttyACM*` interfaces in `/sys/class/tty`. IDs can be shared across Proxmark
+models; port detection is not a hardware compatibility check.
 
-**Automatic installation on macOS:** `./update.py apply` prompts once. It
+**Automatic installation:** `./update.py apply` prompts once. It
 requires exactly one detected Proxmark on the selected port, even with `--port`,
 and redetects the port after each reboot. A failed check stops later writes.
 
@@ -128,10 +129,10 @@ back after each flash. Omit `flash-bwm` if not updating the add-on.
 ```
 
 For the manual commands, `verify`, and `device`, omitting `--port` or specifying
-`--port auto` selects the sole detected Proxmark on macOS. If automatic
+`--port auto` selects the sole detected Proxmark on macOS or Linux. If automatic
 selection finds none or more than one, it stops. Use an explicit USB port, such
-as `--port /dev/cu.usbmodemXXXX`, to select a port manually or when macOS
-auto-detection is unavailable. Recheck the port if it changes on reboot.
+as `--port /dev/cu.usbmodemXXXX` or `--port /dev/ttyACM0`, to select a port
+manually. Recheck the port if it changes on reboot.
 
 `apply` and the flash commands write firmware only after a `FLASH` prompt
 unless `--yes` is supplied. `--dry-run` prints the proposed client command(s)

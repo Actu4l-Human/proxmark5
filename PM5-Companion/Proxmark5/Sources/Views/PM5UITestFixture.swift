@@ -48,6 +48,7 @@ private final class FixtureBLE: PM5BLETransport {
     private let reportsBWM: Bool
     private let deviceID = UUID(uuidString: "00000000-0000-0000-0000-000000000005")!
     private var connected = false
+    private var emulatorCleared = false
     init(simulatesSession: Bool, dropsOnStop: Bool, reportsBWM: Bool) {
         self.simulatesSession = simulatesSession
         self.dropsOnStop = dropsOnStop
@@ -100,6 +101,11 @@ private final class FixtureBLE: PM5BLETransport {
             payload = Data(fields.flatMap(PM5Wire.le32) + curve)
         case 0x0401, 0x0402:
             payload = data[8] == 2 ? Data(PM5Wire.le32(12_560)) : Data()
+        case PM5EmulatorImage.memset:
+            emulatorCleared = data[12] == 1 && data.dropFirst(13).dropLast(2).allSatisfy { $0 == 0 }
+            payload = Data()
+        case PM5EmulatorImage.memget:
+            payload = Data(repeating: emulatorCleared ? 0 : 1, count: Int(data[10]) * Int(data[11]))
         case PM5TypeA.reader:
             var card = [UInt8](repeating: 0, count: 271)
             card[0...6] = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
@@ -117,7 +123,8 @@ private final class FixtureBLE: PM5BLETransport {
             let name = Array("Proxmark5".utf8)
             payload = Data([1, 2, 0] + Array("123456".utf8) + [9, 9, 2, 0, 0x11, 0x22, 0x33, 0x44]
                            + name + [UInt8](repeating: 0, count: 16 - name.count + 57))
-        case PM5Command.lfEM410xWatch, PM5Command.hf14aSniff, PM5Command.hf14aSimulate,
+        case PM5Command.lfEM410xWatch, PM5LFFormat.hid.command, PM5LFFormat.awid.command, PM5LFFormat.ioProx.command,
+             PM5Command.hf14aSniff, PM5Command.hf14aSimulate,
              PM5Command.breakLoop, PM5Command.hfDropField: return
         default: payload = Data()
         }

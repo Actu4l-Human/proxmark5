@@ -15,7 +15,7 @@ struct PM5PrivacySettingsView: View {
         .disabled(lock.isAuthenticating || model.isBusy || model.isLifecycleTransitioning)
         Text("Protect all tabs on launch and after leaving the app. iOS uses available biometrics or your device passcode. Files you export are separate.")
             .font(.caption).foregroundStyle(.secondary)
-        if let message = lock.message { Text(message).font(.callout).foregroundStyle(.orange) }
+        if let message = lock.message { PM5WarningText(message) }
         if lock.isEnabled {
             Button("Lock now", systemImage: "lock.fill") {
                 model.cancelAutomaticReconnect()
@@ -45,8 +45,7 @@ struct PM5LockedView: View {
                     .buttonStyle(.bordered).controlSize(.large)
             }
             if model.rfShutdownUnconfirmed {
-                Text("RF shutdown unconfirmed. Use the PM5’s physical stop or power controls if needed.")
-                    .font(.callout).foregroundStyle(.orange)
+                PM5WarningText("RF shutdown unconfirmed. Use the PM5’s physical stop or power controls if needed.")
             }
         }
         .padding().frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -9,7 +9,7 @@ struct PM5OSUpdateView: View {
     @State private var retrying = false
 
     var body: some View {
-        let state = model.osFlash
+        @Bindable var state = model.osFlash
         let blocker = model.osFlashBlocker
         PM5Card(title: "PM5 OS update") {
             Text("Write a reviewed, BWM-enabled OS over Wi-Fi or Bluetooth. "
@@ -20,7 +20,7 @@ struct PM5OSUpdateView: View {
                  + "recovery after a power loss needs USB.")
                 .font(.caption).foregroundStyle(.secondary)
 
-            Button("Choose fullimage.elf…") { showingImporter = true }
+            Button("Choose PM5 OS file…") { showingImporter = true }
                 .disabled(model.isBusy || state.isImporting)
                 .accessibilityIdentifier("osflash.choose")
             if state.isImporting { ProgressView("Reading and checking image…") }
@@ -29,8 +29,17 @@ struct PM5OSUpdateView: View {
                 Text("\(state.sectorCount) sectors · \(image.label)").font(.caption)
                 Text("SHA-256: \(digest)")
                     .font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
-                Text("Compare with ./update.py status on your Mac before writing.")
-                    .font(.caption).foregroundStyle(.secondary)
+                TextField("Paste OS SHA-256 from your Mac", text: $state.expectedSHA256)
+                    .font(.system(.caption, design: .monospaced))
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .disabled(state.isRunning)
+                if let matches = state.digestMatches {
+                    if matches {
+                        Label("Matches the selected image", systemImage: "checkmark.seal.fill")
+                    } else {
+                        Label("Does not match the selected image", systemImage: "xmark.octagon.fill")
+                    }
+                }
             }
             if state.isRunning {
                 ProgressView(value: Double(state.sectorsWritten), total: Double(state.sectorCount)) {
@@ -44,7 +53,7 @@ struct PM5OSUpdateView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(blocker != nil)
                 .accessibilityIdentifier("osflash.start")
-                if let blocker { Text(blocker).font(.caption).foregroundStyle(.orange) }
+                if let blocker { PM5WarningText(blocker) }
             }
             Text(state.message)
                 .font(.caption).foregroundStyle(state.isInterrupted && !state.isRunning ? Color.orange : .secondary)
@@ -62,7 +71,7 @@ struct PM5OSUpdateView: View {
                 .disabled(model.osFlashRetryBlocker != nil)
                 .accessibilityIdentifier("osflash.retry")
                 if let reason = model.osFlashRetryBlocker, reason != blocker {
-                    Text(reason).font(.caption).foregroundStyle(.orange)
+                    PM5WarningText(reason)
                 }
                 Button("Dismiss record", role: .destructive) { model.dismissOSFlashRecord() }
                     .disabled(model.isBusy || model.isVaultBusy)

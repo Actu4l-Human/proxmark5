@@ -124,7 +124,7 @@ final class PM5PinnedFirmwareTests: XCTestCase {
         }
         XCTAssertThrowsError(try PM5Type2Memory(first16: firstPages(access: 0x0F)).validateUserWrite(page: 4))
         XCTAssertThrowsError(try PM5Type2Memory(first16: firstPages(size: 1)).validateUserWrite(page: 6))
-        XCTAssertThrowsError(try PM5TypeA.writeUserPage(16, data: Data([1, 2, 3, 4])))
+        XCTAssertThrowsError(try writable.validateWrite(page: 16, model: nil, lockAndConfig: nil))
     }
 
     func testRawTypeAResponseRequiresExactLengthAndRawSelection() throws {
@@ -132,6 +132,42 @@ final class PM5PinnedFirmwareTests: XCTestCase {
         XCTAssertTrue(try PM5TypeAResponse(reply: reply(PM5TypeA.reader, frame)).type2WriteAccepted())
         XCTAssertThrowsError(try PM5TypeAResponse(reply: reply(PM5TypeA.reader, frame + Data([0]))))
         XCTAssertThrowsError(try PM5TypeAResponse(reply: reply(PM5TypeA.reader, Data([1, 0, 1, 0, 0x0A]))).type2WriteAccepted())
+    }
+
+    func testType2EmulatorImageUsesPhysicalPagesAndChunkOffsets() throws {
+        func capture(_ pages: Int, _ capacity: UInt8) -> Data {
+            var dump = Data(count: 4 * pages)
+            dump.replaceSubrange(12..<19, with: [0xE1, 0x10, capacity, 0, 3, 0, 0xFE])
+            return dump
+        }
+        let small = try PM5EmulatorImage.type2(dump: capture(40, 0x12))
+        XCTAssertEqual(small.bytes.count, 56 + 45 * 4)
+        XCTAssertEqual(small.bytes[11], 44)
+        XCTAssertEqual(small.bytes[6], 0x0F)
+        XCTAssertEqual(small.tagType, 7)
+        XCTAssertTrue(small.bytes[56..<65].contains { $0 != 0 })
+        XCTAssertEqual(small.bytes[56 + 16 + 2], 0xFE)
+        for pages in [128, 130] {
+            let image = try PM5EmulatorImage.type2(dump: capture(pages, 0x3E))
+            XCTAssertEqual(image.bytes.count, 56 + 135 * 4)
+            XCTAssertEqual(image.bytes[11], 134)
+            XCTAssertEqual(image.bytes[56 + 130 * 4 + 7], 0xFF)
+            let sets = PM5EmulatorImage.memsetPayloads(for: image)
+            XCTAssertEqual(sets.map { Array($0.prefix(5)) }, [[0, 0, 128, 4, 1], [128, 0, 21, 4, 0]])
+            XCTAssertTrue(Data(sets.flatMap { $0.dropFirst(5) }) == image.bytes)
+            XCTAssertEqual(PM5EmulatorImage.memgetPayload(block: 128, count: 21), Data([128, 0, 21, 4]))
+        }
+        let large = try PM5EmulatorImage.type2(dump: capture(222, 0x6D))
+        XCTAssertEqual(large.bytes[11], 230)
+        // The firmware reports a default NTAG215 version for a zero-version header.
+        XCTAssertThrowsError(try PM5EmulatorImage.type2(dump: capture(16, 6)))
+        XCTAssertThrowsError(try PM5EmulatorImage.type2(dump: capture(48, 0x16)))
+        XCTAssertThrowsError(try PM5EmulatorImage.type2(dump: capture(129, 0x3E)))
+        XCTAssertThrowsError(try PM5EmulatorImage.type2(dump: capture(135, 0x3E)))
+        XCTAssertThrowsError(try PM5EmulatorImage.type2(dump: Data(count: 10)))
+        let start = try PM5Emulation.hf14aFromEmulatorMemory(tagType: 7)
+        XCTAssertEqual(start, Data([7]) + Data(count: 68))
+        XCTAssertThrowsError(try PM5Emulation.hf14aFromEmulatorMemory(tagType: 1))
     }
 
     func testSimulatorUIDFlagsAndAllReservedFields() throws {

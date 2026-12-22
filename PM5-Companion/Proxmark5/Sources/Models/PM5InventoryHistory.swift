@@ -1,12 +1,12 @@
 import Foundation
 
 actor PM5InventoryHistory {
-    static let maximumSessions = 20
+    static let maximumSessions = 100
     private let store: PM5BoundedJSONStore<PM5InventorySession>
     private var sessions: [PM5InventorySession]?
 
     init(location: @escaping @Sendable () throws -> URL) {
-        store = PM5BoundedJSONStore(location: location, maximumBytes: 1024 * 1024,
+        store = PM5BoundedJSONStore(location: location, maximumBytes: 4 * 1024 * 1024,
                                    maximumRecords: Self.maximumSessions, validate: Self.validate,
                                    write: PM5SecureStorage.save)
     }
@@ -96,7 +96,7 @@ extension PM5InventoryKey {
         switch savedTag.scanFamily {
         case .typeA: self.init(family: .hfA, uid: savedTag.uid)
         case .typeV: self.init(family: .nfcV, uid: savedTag.uid)
-        case .em410x, nil: return nil
+        case .em410x, .hid, .awid, .ioProx, nil: return nil
         }
     }
 }

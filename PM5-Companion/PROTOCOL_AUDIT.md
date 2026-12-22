@@ -1,3 +1,25 @@
+# RF protocol review — 2026-12-21
+
+Source review only, against [proxmark3 c1dc5df9e](https://github.com/RfidResearchGroup/proxmark3/tree/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9). No device was connected. The [manifest](../PM5-Updates/upstream.json) tracks the files below without changing either firmware pin. Line references are to that revision.
+
+| Contract | Firmware evidence | Companion boundary |
+|---|---|---|
+| Type A reader (0385), raw frame with appended CRC-A, keep field until cleanup | `include/pm3_cmd.h:1853`, `armsrc/appmain.c:2732`, `armsrc/iso14443a.c:5292–5450` | `PM5TypeA.exchange` and `PM5TypeAResponse`; check selection, reply length and CRC-A. |
+| Type 2 GET_VERSION (60), READ (30), WRITE (A2), ACK (0A) | `include/protocols.h:170,221,227,257`, `client/src/cmdhfmfu.c:809`, `armsrc/mifareutil.c:898` | `PM5NTAGModel`, `PM5Type2Memory.validateWrite`, `PM5TypeA.writeUserPage`. NDEF is encoded by `PM5NDEF` on the phone, not a separate firmware command. Validate pages before writing, save the original and verify by rereading. |
+| Classic sector read (0621), eight-byte request, status and 16 bytes per block on success | `include/pm3_cmd.h:904–909,1951`, `armsrc/appmain.c:2908–2916`, `armsrc/mifarecmd.c:262–270` | `PM5MifareClassic.readSectorPayload` and `sectorData` use the selected key type (A or B). Ignore all data on a failed status. Do not export authentication keys. |
+| Emulator SET/GET (0602/0603), little-endian block, count, width, SET flags (clear first chunk), status or echoed bytes | `include/pm3_cmd.h:1092–1106,1929–1930,2087`, `armsrc/appmain.c:3057–3122`, `armsrc/mifareutil.c:940–949` | `PM5EmulatorImage.memsetPayloads` and `memgetPayload` use four-byte blocks. `loadEmulatorImage` requires full readback. |
+| Type A simulation (0384), types 2 and 7, 56-byte MFU prefix, last page index; zero UID selects emulator memory | `include/mifare.h:38–48`, `include/pm3_cmd.h:184–196,1848`, `armsrc/iso14443a.c:1420–1498,1629–1641` | `PM5EmulatorImage.type2` and `PM5Emulation.hf14aFromEmulatorMemory` for Type 2 test records only. No original signature, credentials or secure application state. |
+| LF watches: HID Prox 020B, IO Prox 021A, EM410x 021C, AWID 0221. Empty request, debug lines, same-command completion | `include/pm3_cmd.h:1724,1741–1742,1768`, `armsrc/appmain.c:1785–1788,1837–1847,1992–1995`, `armsrc/lfops.c:1440,1483,1579–1588,1640–1669,1762` | `PM5LFFormat.command`, `PM5LFTagParser.tag` and `handleRadioCompletion` use the active format. Keep identifiers out of diagnostics. |
+
+[NXP NTAG213/215/216, Rev. 3.2](https://www.nxp.com/docs/en/data-sheet/NTAG213_215_216.pdf), §§8.5.1–8.5.7, figures 5–12 and tables 4, 8–11, 28: dynamic locks start at page 16 in groups of 2/16/16 pages. AUTH0 is the first protected page. The CC advertises 144/496/872 bytes for NDEF; that is **not** the physical 144/504/888-byte user area. Never extend an NDEF message beyond the advertised capacity.
+
+NDEF preflight checks AUTH0 even for a message entirely on pages 4–15. Lock and Memory Control TLVs give absolute byte positions; a reservation anywhere on a page to be written, including padding, blocks the operation. An all-NULL user area is available for a new message.
+
+The emulator accepts NTAG213/215/216 layouts only, at the CC-sized capture or exact user-area boundary (128/130 or 222/226 pages for the larger chips). An empty version header would advertise NTAG215 even for unrelated geometries. The loaded image zero-fills any missing user tail and uses a fresh test UID. The five synthetic pages are initially zero except for AUTH0 = FF. Reload after another RF operation or disconnect. Manual starts also use emulator memory (`armsrc/iso14443a.c:2455–2510`), so they require consent to clear it and a blank readback of all 8 KiB before starting.
+
+Classic sector replies are not bound to a UID. Companion reselects after each reply, including failed sectors, and abandons a capture if the selection differs or disappears. This is a continuity check, not proof against substitutions between checks. Selection clears the prior trace (`armsrc/iso14443a.c:5213–5215`); this does not guarantee physical erasure. Before sending the first authenticated request, Companion records that future device trace downloads require a fresh capture on the current connection. The restriction survives RF recovery and app relaunch; it stores no key, tag data or endpoint identifier.
+
+---
 # Protocol compatibility update — 2026-12-20
 
 The [source manifest](../PM5-Updates/upstream.json) pins [RRG proxmark3 `c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9`](https://github.com/RfidResearchGroup/proxmark3/tree/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9) and [RRG Proxmark5_BWM_esp32 `2d08d92eff6164a26fe8dfbfe83984e669643480`](https://github.com/RfidResearchGroup/Proxmark5_BWM_esp32/tree/2d08d92eff6164a26fe8dfbfe83984e669643480). It records each reviewed path, byte count and SHA-256. This is a source review, not a physical-device interoperability result.

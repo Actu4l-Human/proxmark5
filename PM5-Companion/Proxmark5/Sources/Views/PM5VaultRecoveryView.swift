@@ -46,7 +46,7 @@ struct PM5VaultRecoveryView: View {
                 .accessibilityIdentifier("vault.recovery.export")
                 .disabled(model.isVaultBusy)
                 Text(model.vaultRecoveryWorkflowMessage).font(.caption)
-                if !exportError.isEmpty { Text(exportError).foregroundStyle(.orange) }
+                if !exportError.isEmpty { PM5WarningText(exportError) }
                 if model.isVaultRecoveryBusy { ProgressView("Preserving vault data…") }
                 Text("Evidence export supports files up to 16 MiB; larger originals stay preserved in quarantine. Protected or unreadable files must become readable before recovery. If replacement reports an error, reloading the vaults may reveal an empty vault; the preserved original remains available.").font(.caption)
             }

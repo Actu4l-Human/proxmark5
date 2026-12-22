@@ -51,16 +51,16 @@ private struct PM5SweepCard: View {
                 LabeledContent("Configured LF · \(frequency(configured))", value: voltage(sweep.configuredMillivolts))
                 VStack(alignment: .leading, spacing: 8) {
                     Button(state.sweepBaseline == nil ? "Save sweep baseline" : "Replace sweep baseline") {
-                        state.captureSweepBaseline()
+                        model.captureSweepBaseline()
                     }
                     .accessibilityIdentifier("tuning.baseline")
                     if state.sweepBaseline != nil {
-                        Button("Clear sweep baseline") { state.clearSweepBaseline() }
+                        Button("Clear sweep baseline") { model.clearSweepBaseline() }
                     }
                 }
                 .buttonStyle(.bordered)
                 .disabled(state.isSweeping)
-                Text("Baseline and readings stay on this connection only.").font(.caption).foregroundStyle(.secondary)
+                Text("Baselines are kept on this iPhone for this PM5 connection address.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -135,13 +135,8 @@ private struct PM5LiveTuningCard: View {
         PM5Card(title: "Live tuning") {
             Text("Tune one band at a time. The app begins shutdown after 20 seconds or when you tap Stop.")
                 .font(.caption).foregroundStyle(.secondary)
-            Label {
-                Text("Losing the connection can leave the field on. "
+            PM5WarningText("Losing the connection can leave the field on. "
                      + "If tuning is interrupted, use the PM5’s physical stop or power controls immediately.")
-            } icon: {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
-            .font(.caption)
             Picker("Antenna band", selection: $mode) {
                 ForEach(PM5AntennaTuning.Mode.allCases, id: \.self) { band in
                     Text(band.displayName).tag(band)
@@ -177,11 +172,11 @@ private struct PM5LiveTuningCard: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Button(baseline == nil ? "Save live baseline" : "Replace live baseline") {
-                        state.captureLiveBaseline(for: mode)
+                        model.captureLiveBaseline(for: mode)
                     }
                     .accessibilityIdentifier("tuning.live.baseline")
                     if baseline != nil {
-                        Button("Clear live baseline") { state.clearLiveBaseline(for: mode) }
+                        Button("Clear live baseline") { model.clearLiveBaseline(for: mode) }
                     }
                 }
                 .buttonStyle(.bordered)
@@ -189,7 +184,7 @@ private struct PM5LiveTuningCard: View {
                 ProgressView("Waiting for the first reading…")
             } else if let baseline {
                 LabeledContent("Baseline", value: voltage(baseline))
-                Button("Clear live baseline") { state.clearLiveBaseline(for: mode) }
+                Button("Clear live baseline") { model.clearLiveBaseline(for: mode) }
             }
             if state.liveMode == mode, let message = state.liveMessage {
                 Text(message).font(.caption).foregroundStyle(.secondary)

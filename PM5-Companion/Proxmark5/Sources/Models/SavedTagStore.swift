@@ -5,6 +5,9 @@ struct SavedTag: Sendable, Codable, Identifiable, Equatable {
         case typeA = "ISO 14443-A"
         case typeV = "ISO 15693"
         case em410x = "EM410x LF"
+        case hid = "HID Prox LF"
+        case awid = "AWID LF"
+        case ioProx = "IO Prox LF"
     }
 
     private enum CodingKeys: String, CodingKey {

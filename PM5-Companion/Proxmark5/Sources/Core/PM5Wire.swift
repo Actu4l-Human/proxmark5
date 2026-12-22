@@ -105,6 +105,14 @@ public struct PM5Reply: Equatable {
         // structures use offsets from the start of the payload.
         self.payload = Data(payload)
     }
+
+    /// Text of a CMD_DEBUG_PRINT_STRING reply: a two-byte flags prefix, then raw UTF-8 (not a C string).
+    public var debugText: String? {
+        guard command == PM5Wire.Command.debugPrintString, payload.count > 2 else { return nil }
+        let text = String(decoding: payload.dropFirst(2).prefix { $0 != 0 }, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || text.count > 4000 ? nil : text
+    }
 }
 
 /// Incremental parser: BLE notifications are an arbitrary byte stream; a frame

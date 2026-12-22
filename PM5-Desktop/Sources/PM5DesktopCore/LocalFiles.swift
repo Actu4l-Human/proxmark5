@@ -79,20 +79,23 @@ public struct UpdaterCheckout: Equatable, Sendable {
     }
 }
 
+/// Validated firmware, copied out under names that say what is inside.
 public struct TransferArtifacts: Sendable {
     public let urls: [URL]
     public let sha256: String
     public let bwmVersion: String?
 
-    public static func validate(in checkout: UpdaterCheckout, status: BuildStatus, includeBWM: Bool) throws -> Self {
-        guard status.wirelessEligible, let digest = status.pm5.sha256,
-              validWirelessExport(try checkout.readArtifact(checkout.wirelessExport), expectedSHA256: digest) else {
+    /// Copies the exact bytes that passed validation into a private temporary folder.
+    static func stage(in checkout: UpdaterCheckout, status: BuildStatus, includeBWM: Bool) throws -> Self {
+        let exported = try checkout.readArtifact(checkout.wirelessExport)
+        guard status.wirelessEligible, let digest = status.pm5.sha256, let osLine = status.pm5.osLine,
+              validWirelessExport(exported, expectedSHA256: digest) else {
             throw DesktopError.invalidArtifact
         }
-        var urls = [checkout.wirelessExport]
+        var files = [("PM5-OS-\(osLine.firmwareVersion).elf", exported)]
         var bwmVersion: String?
         if includeBWM {
-            guard let image = status.bwm.image, let version = status.bwm.imageVersion, !version.isEmpty else {
+            guard let version = status.bwm.imageVersion, !version.isEmpty else {
                 throw DesktopError.invalidArtifact
             }
             let bytes = try checkout.checkArtifact(status.bwm)
@@ -101,8 +104,17 @@ public struct TransferArtifacts: Sendable {
                   String(bytes: bytes[48..<80].prefix { $0 != 0 }, encoding: .utf8) == version else {
                 throw DesktopError.invalidArtifact
             }
-            urls.append(URL(fileURLWithPath: image))
+            files.append(("PM5-Module-\(version).bin", bytes))
             bwmVersion = version
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PM5-Export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let urls = try files.map { name, bytes in
+            // Versions come from the updater's records; keep only characters that are safe in a file name.
+            let safe = String(name.replacingOccurrences(of: " · ", with: "-").map { $0.isASCII && ($0.isLetter || $0.isNumber || "-._".contains($0)) ? $0 : "-" })
+            let url = folder.appendingPathComponent(safe)
+            try bytes.write(to: url, options: .withoutOverwriting)
+            return url
         }
         return Self(urls: urls, sha256: digest, bwmVersion: bwmVersion)
     }

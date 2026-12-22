@@ -2,11 +2,11 @@ import Foundation
 
 /// `antenna_tuning_t` on the reviewed PM5 OS: the curve uses the 125 kHz tank;
 /// the 134 kHz and configured-frequency readings select their own tank.
-public struct PM5AntennaSweep: Equatable, Sendable {
+public struct PM5AntennaSweep: Equatable, Sendable, Codable {
     public static let command: UInt16 = 0x0400
     private static let measuredDivisors = UInt32(19)...UInt32(255)
 
-    public struct Point: Identifiable, Equatable, Sendable {
+    public struct Point: Identifiable, Equatable, Sendable, Codable {
         public let divisor: UInt8
         public let millivolts: UInt32
         public var id: UInt8 { divisor }
@@ -53,7 +53,7 @@ public enum PM5AntennaTuning {
 
     public enum Operation: UInt8 { case start = 1, sample, off }
 
-    public enum Mode: CaseIterable, Hashable, Sendable {
+    public enum Mode: String, CaseIterable, Hashable, Sendable, Codable {
         case lf125, lf134, hf
 
         public static let hfCommand: UInt16 = 0x0401

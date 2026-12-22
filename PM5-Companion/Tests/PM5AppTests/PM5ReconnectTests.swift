@@ -11,16 +11,26 @@ final class PM5ReconnectTests: XCTestCase {
     private let device = PM5ViewModel.PM5KnownDevice(
         id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!, name: "Proxmark5 Study")
 
-    private func makeModel(_ ble: ReconnectBLE, defaults: UserDefaults) async -> PM5ViewModel {
+    private func makeModel(_ ble: ReconnectBLE, defaults: UserDefaults, appLock: PM5AppLock? = nil) async -> PM5ViewModel {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: root) }
         let model = PM5ViewModel(ble: ble, wifi: ReconnectWiFi(),
             vault: PM5VaultStorage(tagLocation: { root.appendingPathComponent("tags.json") },
                                    dumpLocation: { root.appendingPathComponent("dumps.json") }),
-            defaults: defaults, reconnectDelay: .zero)
+            defaults: defaults, reconnectDelay: .zero, appLock: appLock)
         await model.waitForVaultOperations()
         return model
+    }
+
+    func testDiagnosticsRetainTheLatestTwoThousandMessages() async throws {
+        let suite = "PM5ReconnectTests-" + UUID().uuidString
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let model = await makeModel(ReconnectBLE(), defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        for index in 0...2_000 { model.log("Test event \(index)") }
+        XCTAssertEqual(model.logs.count, 2_000)
+        XCTAssertTrue(model.logs.first?.hasSuffix("Test event 1") == true)
+        XCTAssertTrue(model.logs.last?.hasSuffix("Test event 2000") == true)
     }
 
     func testValidatedBluetoothPM5IsRememberedAndReconnectedWithoutAScan() async throws {
@@ -97,6 +107,151 @@ final class PM5ReconnectTests: XCTestCase {
         XCTAssertEqual(ble.knownRequests, [device.id], "No automatic reconnect loop")
     }
 
+    func testForegroundMakesOneReconnectAttemptOnlyWhenEnabled() async throws {
+        for enabled in [true, false] {
+            let suite = "PM5ReconnectTests-" + UUID().uuidString
+            defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+            let ble = ReconnectBLE()
+            let model = await makeModel(ble, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+            model.autoReconnectEnabled = enabled
+            model.connect(to: device.id)
+            ble.onReady?()
+            await model.waitForDeviceOperation()
+            XCTAssertTrue(model.canUseRF)
+            model.appDidEnterBackground()
+            await model.waitForBackgroundCleanup()
+            XCTAssertFalse(model.isConnected)
+            ble.isKnown = false
+            model.appDidBecomeActive()
+            await model.waitForAutomaticReconnect()
+            model.appDidBecomeActive()
+            await model.waitForAutomaticReconnect()
+            XCTAssertEqual(ble.knownRequests.count, enabled ? 1 : 0)
+            XCTAssertEqual(ble.scans, 0)
+        }
+    }
+
+    func testForegroundWaitsForSuccessfulUnlockAndHonorsCancellation() async throws {
+        for cancel in [false, true] {
+            let suite = "PM5ReconnectTests-" + UUID().uuidString
+            defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            var allow = true
+            let lock = PM5AppLock(defaults: defaults) { _, _ in allow }
+            await lock.setEnabled(true)
+            let ble = ReconnectBLE()
+            let model = await makeModel(ble, defaults: defaults, appLock: lock)
+            model.autoReconnectEnabled = true
+            model.connect(to: device.id)
+            ble.onReady?()
+            await model.waitForDeviceOperation()
+            model.appDidEnterBackground()
+            await model.waitForBackgroundCleanup()
+            model.appDidBecomeActive()
+            allow = false
+            await lock.unlock()
+            await model.waitForAutomaticReconnect()
+            XCTAssertTrue(lock.isLocked)
+            XCTAssertTrue(ble.knownRequests.isEmpty)
+            if cancel { model.cancelAutomaticReconnect() }
+            allow = true
+            await lock.unlock()
+            await model.waitForAutomaticReconnect()
+            XCTAssertFalse(lock.isLocked)
+            XCTAssertEqual(ble.knownRequests, cancel ? [] : [device.id])
+            model.appDidBecomeActive()
+            await model.waitForAutomaticReconnect()
+            XCTAssertEqual(ble.knownRequests, cancel ? [] : [device.id], "No duplicate foreground attempt")
+        }
+    }
+
+    func testBackgroundNeverRemembersUnvalidatedOrBusySession() async throws {
+        for failure in ["protocol", "timeout", "busy"] {
+            let suite = "PM5ReconnectTests-" + UUID().uuidString
+            defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+            let ble = ReconnectBLE()
+            if failure == "protocol" { ble.capabilityVersion = 12 }
+            if failure == "timeout" { ble.timeoutStatus = 1 }
+            let model = await makeModel(ble, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+            model.autoReconnectEnabled = true
+            ble.onDevicesChange?([.init(id: device.id, name: device.name, rssi: -40)])
+            model.connect(to: device.id)
+            ble.onReady?()
+            await model.waitForDeviceOperation()
+            XCTAssertTrue(model.isConnected)
+            if failure == "busy" {
+                model.startHFSniff()
+                await model.waitForDeviceOperation()
+                XCTAssertTrue(model.isBusy)
+            } else {
+                XCTAssertFalse(model.canUseRF)
+                XCTAssertNil(model.lastBluetoothDevice)
+            }
+            model.appDidEnterBackground()
+            await model.waitForBackgroundCleanup()
+            model.appDidBecomeActive()
+            await model.waitForAutomaticReconnect()
+            XCTAssertTrue(ble.knownRequests.isEmpty, failure)
+        }
+    }
+
+    func testQuickForegroundWaitsForCleanupBeforeReconnecting() async throws {
+        let suite = "PM5ReconnectTests-" + UUID().uuidString
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let ble = ReconnectBLE()
+        let model = await makeModel(ble, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        model.autoReconnectEnabled = true
+        model.connect(to: device.id)
+        ble.onReady?()
+        await model.waitForDeviceOperation()
+        model.appDidEnterBackground()
+        model.appDidBecomeActive()
+        XCTAssertFalse(model.isReconnectPending)
+        await model.waitForBackgroundCleanup()
+        await model.waitForAutomaticReconnect()
+        XCTAssertEqual(ble.knownRequests, [device.id])
+    }
+
+    func testDisconnectDuringQuickForegroundCleanupCancelsTheSavedReconnect() async throws {
+        let suite = "PM5ReconnectTests-" + UUID().uuidString
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let ble = ReconnectBLE()
+        let model = await makeModel(ble, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        model.autoReconnectEnabled = true
+        model.connect(to: device.id)
+        ble.onReady?()
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.canUseRF)
+        model.appDidEnterBackground()
+        model.appDidBecomeActive()
+        XCTAssertTrue(model.isLifecycleTransitioning)
+        model.disconnect()
+        await model.waitForBackgroundCleanup()
+        await model.waitForAutomaticReconnect()
+        XCTAssertFalse(model.isConnected)
+        XCTAssertFalse(model.isConnecting)
+        XCTAssertTrue(ble.knownRequests.isEmpty)
+    }
+
+    func testBackgroundingDuringManualDisconnectDoesNotUndoIt() async throws {
+        let suite = "PM5ReconnectTests-" + UUID().uuidString
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let ble = ReconnectBLE()
+        let model = await makeModel(ble, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        model.autoReconnectEnabled = true
+        model.connect(to: device.id)
+        ble.onReady?()
+        await model.waitForDeviceOperation()
+        XCTAssertTrue(model.canUseRF)
+        model.disconnect()
+        model.appDidEnterBackground()
+        await model.waitForBackgroundCleanup()
+        model.appDidBecomeActive()
+        await model.waitForAutomaticReconnect()
+        XCTAssertTrue(ble.knownRequests.isEmpty)
+        XCTAssertFalse(model.isConnecting)
+    }
+
     func testManualCloseForgetSwitchAndBackgroundCancelAutomaticReconnect() async throws {
         for action in ["disconnect", "forget", "switch", "background", "disable", "cancel"] {
             let suite = "PM5ReconnectTests-" + UUID().uuidString
@@ -153,6 +308,8 @@ private final class ReconnectBLE: PM5BLETransport {
     var scans = 0
     var knownRequests: [UUID] = []
     var isKnown = true
+    var capabilityVersion: UInt8 = 13
+    var timeoutStatus: UInt8 = 0
     func scan() { scans += 1 }
     func stopScan() {}
     func connect(to id: UUID) {
@@ -174,12 +331,13 @@ private final class ReconnectBLE: PM5BLETransport {
         case PM5Wire.Command.version:
             payload = Data(PM5Wire.le32(1) + PM5Wire.le32(1) + PM5Wire.le32(4)) + Data("test".utf8)
         case PM5Command.capabilities:
-            payload = Data([13, 0, 0, 0, 0, 4, 0x32, 6, 0, 0x86, 0xff, 0xbf, 0x3c, 0xe0, 0x0f, 0, 0x20, 2])
+            payload = Data([capabilityVersion, 0, 0, 0, 0, 4, 0x32, 6, 0, 0x86, 0xff, 0xbf, 0x3c, 0xe0, 0x0f, 0, 0x20, 2])
+        case PM5Command.hf14aSniff: completion(.success(())); return
         case PM5Command.battery: payload = Data(repeating: 0, count: 19)
         default: break
         }
         let reply = Data(PM5Wire.responseMagic + PM5Wire.le16(UInt16(payload.count) | 0x8000)
-            + [0, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))
+            + [command == 0x011A ? timeoutStatus : 0, 0] + PM5Wire.le16(command)) + payload + Data(PM5Wire.le16(PM5Wire.noResponseCRC))
         completion(.success(()))
         onBytes?(reply)
     }

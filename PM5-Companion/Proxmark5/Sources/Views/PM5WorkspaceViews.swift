@@ -5,14 +5,19 @@ import UniformTypeIdentifiers
 struct PM5MemoryView: View {
     @ObservedObject var model: PM5ViewModel
     @State private var authorized = false
+    @State private var classicKey = ""
+    @State private var classicKeyType = PM5MifareClassic.KeyType.a
     @State private var type2Page = "4"
     @State private var type2Bytes = "00000000"
     @State private var typeVBlock = "0"
     @State private var typeVBytes = "00000000"
     @State private var showWriteConfirm = false
     @State private var writingV = false
+    @State private var writeURL = true
+    @State private var ndefValue = ""
+    @State private var confirmingNDEF = false
     private var type2InputValid: Bool {
-        (4...15).contains(Int(type2Page) ?? -1) && type2Bytes.count == 8 && type2Bytes.allSatisfy(\.isHexDigit)
+        (4...225).contains(Int(type2Page) ?? -1) && type2Bytes.count == 8 && type2Bytes.allSatisfy(\.isHexDigit)
     }
     private var typeVInputValid: Bool {
         (Int(typeVBlock) ?? -1) >= 0 && !typeVBytes.isEmpty && typeVBytes.allSatisfy(\.isHexDigit)
@@ -27,6 +32,23 @@ struct PM5MemoryView: View {
                     Label("Read NFC Type 2 (Ultralight / NTAG)", systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(.borderedProminent).disabled(!available)
+                DisclosureGroup("Read MIFARE Classic (known keys)") {
+                    Picker("Key type", selection: $classicKeyType) {
+                        Text("Key A").tag(PM5MifareClassic.KeyType.a)
+                        Text("Key B").tag(PM5MifareClassic.KeyType.b)
+                    }.pickerStyle(.segmented)
+                    SecureField("Known key (12 hex digits)", text: $classicKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder)
+                    Text("Keep one test card in place. Companion checks its identity between sectors, but individual replies contain no UID. The key is sent to the PM5 over your trusted link and omitted from the dump.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Read Classic sectors") {
+                        model.readMifareClassic(customKey: classicKey, keyType: classicKeyType)
+                        classicKey = ""
+                    }
+                    .disabled(!available || classicKey.utf8.count != 12 || !classicKey.allSatisfy(\.isHexDigit))
+                }
+                .onDisappear { classicKey = "" }
                 Button { model.readTypeVDump() } label: {
                     Label("Read ISO 15693 (NFC-V)", systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,14 +90,13 @@ struct PM5MemoryView: View {
             }
 
             PM5Card(title: "Guarded user-memory writes") {
-                Label("Writes can permanently alter a tag. Check the tag family, page/block number and exact bytes.", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange)
+                PM5WarningText("Writes can permanently alter a tag. Check the tag family, page/block number and exact bytes.")
                 Toggle("I own this tag or have explicit permission to write it", isOn: $authorized)
                     .font(.subheadline)
                 VStack(alignment: .leading, spacing: 7) {
                     Text("NFC Type 2 · 4-byte user page").font(.subheadline.weight(.semibold))
                     HStack {
-                        TextField("Page (4–15)", text: $type2Page)
+                        TextField("Page (4–225)", text: $type2Page)
                             .keyboardType(.numberPad)
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 120)
@@ -88,6 +109,28 @@ struct PM5MemoryView: View {
                     Button(role: .destructive) { writingV = false; showWriteConfirm = true } label: {
                         Label("Write Type 2 page + verify", systemImage: "square.and.pencil")
                     }.disabled(!available || !authorized || !type2InputValid)
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Write NDEF").font(.subheadline.weight(.semibold))
+                    Text("Requires a verified NTAG213, NTAG215 or NTAG216 layout. Protected or reserved pages cannot be written.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Picker("Record type", selection: $writeURL) {
+                        Text("URL").tag(true)
+                        Text("Text").tag(false)
+                    }.pickerStyle(.segmented)
+                    TextField(writeURL ? "URL" : "Text", text: $ndefValue)
+                        .keyboardType(writeURL ? .URL : .default)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textFieldStyle(.roundedBorder)
+                    Button("Write NDEF + verify", role: .destructive) { confirmingNDEF = true }
+                        .disabled(!available || !authorized || !(1...2048).contains(ndefValue.utf8.count))
+                        .confirmationDialog("Confirm irreversible tag write", isPresented: $confirmingNDEF,
+                                            titleVisibility: .visible) {
+                            Button("Write NDEF", role: .destructive) {
+                                model.writeType2NDEF(writeURL ? .uri(ndefValue) : .text(ndefValue))
+                            }
+                        } message: { Text(writeURL ? "URL: \(ndefValue)" : "Text: \(ndefValue)") }
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 7) {
@@ -107,7 +150,7 @@ struct PM5MemoryView: View {
                         Label("Write ISO15693 block + verify", systemImage: "square.and.pencil")
                     }.disabled(!available || !authorized || !typeVInputValid)
                 }
-                Text("Type 2 writes are limited to user pages 4–15 after checking the capability container and static lock bits. UID, lock/OTP, configuration and password pages are blocked. Writes are read back and compared.")
+                Text("Pages above 15 require an NTAG213, NTAG215 or NTAG216 with matching capacity and unlocked user pages. UID, lock/OTP, configuration and password pages are blocked. Writes are read back and compared.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -128,11 +171,15 @@ struct PM5MemoryView: View {
     }
 }
 
+private let tracePageSize = 50
+
 @MainActor
 struct PM5AdvancedView: View {
     @ObservedObject var model: PM5ViewModel
+    @State private var tracePage = 0
     @State private var emulatedUID = "11223344"
     @State private var tagType = 1
+    @State private var confirmingManualStart = false
     @State private var authorized = false
     private var available: Bool { model.canUseRF && !model.isBusy }
 
@@ -157,7 +204,7 @@ struct PM5AdvancedView: View {
             }
 
             PM5Card(title: "ISO14443-A software emulation") {
-                Text("Simulates an HF-A tag using the selected UID and the PM5's current emulator memory. This app does not load a card image or reproduce secure application data.")
+                Text("Manual emulation clears PM5 emulator memory first. To use a verified NTAG213, NTAG215 or NTAG216 image from the Vault, start the loaded image instead.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Test tag type", selection: $tagType) {
                     Text("MIFARE Classic 1K").tag(1)
@@ -174,12 +221,30 @@ struct PM5AdvancedView: View {
                     .textFieldStyle(.roundedBorder)
                 Toggle("Use only with my own test equipment / authorization", isOn: $authorized)
                     .font(.subheadline)
-                Button { model.startHFEmulation(tagType: UInt8(tagType), uid: emulatedUID) } label: {
-                    Label("Start wireless tag emulation", systemImage: "play.fill")
+                    .accessibilityIdentifier("emulation.authorized")
+                Button { confirmingManualStart = true } label: {
+                    Label("Start manual emulation", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("emulation.manual")
                 .disabled(!available || !authorized)
+                .confirmationDialog("Clear PM5 emulator memory?", isPresented: $confirmingManualStart,
+                                    titleVisibility: .visible) {
+                    Button("Clear memory and start", role: .destructive) {
+                        model.startHFEmulation(tagType: UInt8(tagType), uid: emulatedUID)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes any image on the PM5, even if startup fails. Vault copies are unchanged. Emulation starts only after the cleared memory is verified.")
+                }
+                if let image = model.loadedEmulatorImage {
+                    Text("Verified image: \(image.name)")
+                        .font(.subheadline).textSelection(.enabled)
+                }
+                Button("Start emulation from loaded image") { model.startLoadedEmulation() }
+                    .buttonStyle(.bordered)
+                    .disabled(!available || !authorized || model.loadedEmulatorImage == nil)
                 Text("This is PM5 firmware tag simulation, not iPhone NFC card emulation. Press Stop to end.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
@@ -198,10 +263,14 @@ struct PM5AdvancedView: View {
                 }
                 HStack {
                     Button("Read trace size") { model.readStatus() }
-                        .disabled(!available)
+                        .disabled(!available || model.requiresFreshTrace)
                     Button("Download trace") { model.downloadTrace() }
-                        .disabled(!available || model.traceLength < 1)
+                        .disabled(!available || model.requiresFreshTrace || model.traceLength < 1)
                 }.buttonStyle(.bordered)
+                if model.requiresFreshTrace {
+                    Text("For privacy, start a new capture before reading or downloading a device trace.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if model.isTraceProcessing {
                     ProgressView("Processing trace…")
                     Button("Cancel trace processing") { model.cancelTraceProcessing() }
@@ -209,7 +278,10 @@ struct PM5AdvancedView: View {
                 Text("Reported trace length: \(model.traceLength) bytes · Decoded records: \(model.traceRecords.count)")
                     .font(.caption).foregroundStyle(.secondary)
                 if !model.traceRecords.isEmpty {
-                    ForEach(model.traceRecords.prefix(20)) { frame in
+                    let count = model.traceRecords.count
+                    let first = tracePage * tracePageSize < count ? tracePage * tracePageSize : 0
+                    let last = min(count, first + tracePageSize)
+                    ForEach(model.traceRecords[first..<last]) { frame in
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(frame.fromTag ? "TAG →" : "READER →") timestamp \(frame.timestamp) · duration \(frame.duration) (raw)")
                                 .font(.caption2.weight(.semibold))
@@ -233,9 +305,12 @@ struct PM5AdvancedView: View {
                         }
                         Divider()
                     }
-                    if model.traceRecords.count > 20 {
-                        Text("Only first 20 frames shown. Raw capture is stored in Vault.")
-                            .font(.caption2).foregroundStyle(.secondary)
+                    HStack {
+                        Button("Previous") { tracePage -= 1 }.disabled(first == 0)
+                        Spacer()
+                        Text("Frames \(first + 1)–\(last) of \(count)").font(.caption).monospacedDigit()
+                        Spacer()
+                        Button("Next") { tracePage += 1 }.disabled(last == count)
                     }
                     Text("Trace files contain no protocol ID. HF-A interpretation uses 13.56 MHz carrier cycles; other protocols use different timing. Unknown and protected frames remain unclassified.")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -245,6 +320,7 @@ struct PM5AdvancedView: View {
                     }
                 }
             }
+            .onChange(of: model.traceRecords.count) { tracePage = 0 }
 
             Text("Prototype protocol implementation. RF write, trace and emulation code has not yet been validated on your physical BWM. Confirm it on your own test tags before relying on it.")
                 .font(.caption2).foregroundStyle(.secondary)
@@ -279,6 +355,7 @@ struct PM5VaultView: View {
     @State private var exportFormat: UTType = .data
     @State private var isPreparingExport = false
     @State private var pendingDumpDelete: Set<UUID>?
+    @State private var pendingEmulatorLoad: UUID?
     @State private var query = ""
     @State private var collectionFilter: PM5VaultCollection.Filter = .all
     @State private var destination: Destination?
@@ -375,6 +452,10 @@ struct PM5VaultView: View {
                                 .accessibilityIdentifier("vault.inspect")
                             Button("Edit snapshot", systemImage: "pencil") { destination = .editDump(item.id) }
                                 .accessibilityIdentifier("vault.edit")
+                            if item.family == "NFC Type 2" {
+                                Button("Load into PM5 emulator") { pendingEmulatorLoad = item.id }
+                                    .disabled(filesDisabled || !model.canUseRF)
+                            }
                             if item.family == "RF trace" || item.family == "Imported binary" {
                                 Button("Analyze as HF-A trace") { model.analyzeTraceAsHFA(item) }
                                     .disabled(model.isBusy)
@@ -408,6 +489,15 @@ struct PM5VaultView: View {
         .searchable(text: $query, prompt: "Name, UID, family, collection or notes")
         .navigationDestination(item: $destination) { destination in
             destinationView(destination)
+        }
+        .confirmationDialog("Replace PM5 emulator memory?", isPresented: Binding(
+            get: { pendingEmulatorLoad != nil }, set: { if !$0 { pendingEmulatorLoad = nil } }
+        ), presenting: pendingEmulatorLoad) { id in
+            Button("Load test image", role: .destructive) {
+                if let dump = model.savedDumps.first(where: { $0.id == id }) { model.loadEmulatorImage(dump) }
+            }
+        } message: { _ in
+            Text("Load only your own test data. This replaces the current emulator image with a new test UID and verifies it. Start it separately in Advanced before another RF operation.")
         }
         .confirmationDialog("Delete this pre-write backup?",
                             isPresented: Binding(get: { pendingDumpDelete != nil },
