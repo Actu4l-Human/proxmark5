@@ -56,10 +56,10 @@ extension PM5USBSession {
             var hasWritten = false
             do {
                 try await io.copy(fob) { [self] format in
-                    let found = try await readFob(of: format, for: .seconds(4))
+                    let found = try await self.readFob(of: format, for: .seconds(4))
                     // Stop ends the read that was running, so check it again now that the read is over.
                     try Task.checkCancellation()
-                    if stopRequested { throw CancellationError() }
+                    if self.stopRequested { throw CancellationError() }
                     return found
                 } onWrite: { hasWritten = true }
             } catch is CancellationError where stopRequested {
