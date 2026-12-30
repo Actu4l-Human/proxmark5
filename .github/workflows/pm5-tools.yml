@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: "${{ contains(fromJSON(vars.LOCAL_RUNNER_ACTORS || '[]'), github.actor) && contains(fromJSON(vars.LOCAL_RUNNER_ACTORS || '[]'), github.triggering_actor) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON(vars.LOCAL_RUNNER_ACTORS || '[]'), github.event.pull_request.user.login))) && contains(fromJSON('[\"ubuntu-latest\",\"ubuntu-22.04\",\"ubuntu-24.04\",\"ubuntu-26.04\",\"windows-latest\",\"windows-2022\",\"windows-2025\"]'), matrix.os) && format('local-{0}-{1}-{2}', matrix.os, github.run_id, github.run_attempt) || matrix.os }}"
     steps:
       - uses: actions/checkout@v4
         with:
